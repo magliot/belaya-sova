@@ -4,7 +4,7 @@
  * Что делает:
  *  - принимает результат заезда из игры (Telegram Mini App) и проверяет подпись Telegram (initData),
  *    поэтому имя и ID игрока подделать нельзя;
- *  - проверяет правдоподобие цифр, ведёт рекорды за неделю и за всё время на листе «Игроки»;
+ *  - считает очки текущего сезона, недельные рекорды, сбор мандаринов и один подарок на игрока;
  *  - отдаёт таблицу рекордов в игру;
  *  - бот: /start, /top, /alltime, /channel; канал рекордов подключается, когда бота делают админом канала;
  *  - постит в канал нового лидера недели, рекорд игры и итоги прошлой недели.
@@ -14,12 +14,14 @@
 
 const GAME_LINK = 'https://t.me/belaya_sovabot/play';
 const HERO = { bear: 'Мишаня', owl: 'Сова' };
-const COLS = ['id', 'name', 'username', 'best', 'best_dist', 'best_hero', 'week', 'week_best', 'week_dist', 'week_hero', 'runs', 'last_submit', 'updated','recent_runs'];
+const SEASON='2026-11-30', GIFT_GOAL=10000;
+const PLAYER_TAB='Сезон '+SEASON, RECEIPT_TAB='Заезды '+SEASON;
+const COLS = ['id', 'name', 'username', 'best', 'best_dist', 'best_hero', 'week', 'week_best', 'week_dist', 'week_hero', 'runs', 'last_submit', 'updated','recent_runs','total_score','collected_fruit','gift_fruit','gift_ready_at','last_finish','verified_feathers','gift_issued_at'];
 const MAX_INITDATA_AGE = 7 * 24 * 3600; // сек: игру могут не закрывать долго
 
 // ---------- вход ----------
 function doGet() {
-  return out({ ok: true, service: 'belaya-sova', apiRevision:'24c-polling', time: new Date().toISOString() });
+  return out({ ok: true, service: 'belaya-sova', apiRevision:'30a-season', season:SEASON, giftGoal:GIFT_GOAL, time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -34,13 +36,16 @@ function doPost(e) {
     if(body.action==='leaderboard'&&!body.initData)return out(leaderboard(null,body.period));
     const user = verifyInitData(body.initData);
     if (!user) return out({ ok: false, error: 'unauthorized' });
+    if (body.action === 'begin') return out(beginRide(user,body));
+    if (body.action === 'bonusPass') return out(bonusPass(user,body));
+    if (body.action === 'feathers') return out(submitScore(user,body,true));
     if (body.action === 'submit') return out(submitScore(user, body));
     if (body.action === 'leaderboard') return out(leaderboard(user, body.period));
     return out({ ok: false, error: 'unknown action' });
   } catch (err) {
     console.error(err && err.stack || err);
     if (!(err && err.userMessage)) logSheet('ошибка: ' + (err && err.message || err));
-    return out({ ok: false, error: err && err.userMessage ? err.userMessage : 'server error' });
+    return out({ ok: false, permanent:!!(err && err.userMessage), error: err && err.userMessage ? err.userMessage : 'server error' });
   }
 }
 
@@ -97,9 +102,11 @@ function sheet(name, header) {
   if (!sh) { sh = ss.insertSheet(name); sh.appendRow(header); sh.setFrozenRows(1); sh.getRange(1, 1, 1, header.length).setFontWeight('bold'); }
   return sh;
 }
-function playersSheet() { return sheet('Игроки', COLS); }
+function playersSheet() { return sheet(PLAYER_TAB, COLS); }
 function readPlayers() {
-  const sh = playersSheet(), n = sh.getLastRow() - 1;
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PLAYER_TAB);
+  if(!sh)return [];
+  const n = sh.getLastRow() - 1;
   if (n <= 0) return [];
   return sh.getRange(2, 1, n, COLS.length).getValues().map(function (r, i) {
     const o = { _row: i + 2 }; COLS.forEach(function (c, j) { o[c] = r[j]; }); return o;
@@ -114,8 +121,42 @@ function writePlayer(p) {
     if(c==='name'||c==='username')return sheetText(p[c]);
     return p[c] === undefined ? '' : p[c];
   });
-  if(!sh.getRange(1,COLS.length).getValue())sh.getRange(1,COLS.length).setValue('recent_runs');
-  if (p._row) sh.getRange(p._row, 1, 1, COLS.length).setValues([row]); else sh.appendRow(row);
+  // Fulfilment is edited by the organiser. Ordinary rides never write that cell.
+  if (p._row) sh.getRange(p._row, 1, 1, COLS.length-1).setValues([row.slice(0,-1)]); else sh.appendRow(row);
+}
+function prepareSeason(){
+  const lock=LockService.getScriptLock();lock.waitLock(20000);
+  try{
+    const sh=playersSheet(),flag=SEASON+'_roster';
+    if(getSetting(flag)==='done')return;
+    const archive=SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Игроки');
+    const known=new Set(readPlayers().map(p=>String(p.id))),rows=[];
+    if(archive&&archive.getLastRow()>1){
+      for(const [id,name,username] of archive.getRange(2,1,archive.getLastRow()-1,3).getValues()){
+        if(!id||known.has(String(id)))continue;
+        known.add(String(id));
+        const fresh={id,name:sheetText(name),username:sheetText(username),best:0,week_best:0,runs:0,total_score:0,collected_fruit:0,gift_fruit:0,verified_feathers:0};
+        rows.push(COLS.map(k=>fresh[k]===undefined?'':fresh[k]));
+      }
+    }
+    if(rows.length)sh.getRange(sh.getLastRow()+1,1,rows.length,COLS.length).setValues(rows);
+    setSetting(flag,'done');
+  }finally{lock.releaseLock();}
+}
+function onOpen(){
+  prepareSeason();
+  SpreadsheetApp.getUi().createMenu('Подарки').addItem('Отметить выдачу для выбранной строки','markSeasonGiftIssued').addToUi();
+}
+function markSeasonGiftIssued(){
+  const book=SpreadsheetApp.getActiveSpreadsheet(), range=book.getActiveRange();
+  if(!range||range.getSheet().getName()!==PLAYER_TAB||range.getNumRows()!==1||range.getRow()<2){book.toast('Выбери строку игрока на листе '+PLAYER_TAB);return;}
+  const lock=LockService.getScriptLock();lock.waitLock(20000);
+  try{
+    const row=range.getRow(),sh=range.getSheet(),ready=sh.getRange(row,COLS.indexOf('gift_ready_at')+1).getValue();
+    const issued=sh.getRange(row,COLS.indexOf('gift_issued_at')+1);
+    if(!ready||issued.getValue()){book.toast(ready?'Выдача уже отмечена':'Порог ещё не достигнут');return;}
+    issued.setValue(new Date());book.toast('Выдача подарка отмечена');
+  }finally{lock.releaseLock();}
 }
 function getSetting(k) { return PropertiesService.getScriptProperties().getProperty('S_' + k); }
 function setSetting(k, v) { PropertiesService.getScriptProperties().setProperty('S_' + k, String(v)); }
@@ -140,19 +181,76 @@ function playerName(u) {
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
 function archivedReceipt(key) {
-  const receipts=SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Квитанции заездов');
+  const receipts=SpreadsheetApp.getActiveSpreadsheet().getSheetByName(RECEIPT_TAB);
   if(!receipts||receipts.getLastRow()<2)return false;
   return !!receipts.getRange(2,1,receipts.getLastRow()-1,1).createTextFinder(key).matchEntireCell(true).matchCase(true).findNext();
 }
-function submitScore(user, b) {
-  if(b.scoring!==2)throw userError('Обнови игру для нового общего зачёта');
+function checkSeasonRun(b){
+  if(b.scoring!==3||b.season!==SEASON)throw userError('Обнови игру для нового общего зачёта');
+  if(b.mode!=='normal'||!['bear','owl'].includes(b.hero)||!Number.isSafeInteger(b.seed)||b.seed<0||b.seed>2147483647||
+    typeof b.runId!=='string'||!/^[a-zA-Z0-9.-]{8,80}$/.test(b.runId))throw userError('Некорректный старт');
+}
+function rideSignature(user,b,start){
+  return hex(Utilities.computeHmacSha256Signature(['season-ride',SEASON,user.id,b.runId,b.mode,b.hero,b.seed,start].join('|'),token()));
+}
+function beginRide(user,b){
+  checkSeasonRun(b);
+  const start=Date.now();
+  return {ok:true,ticket:start+'.'+rideSignature(user,b,start)};
+}
+function validateHarvest(b){
+  // Count the training section again on every 36 km lap. Allow for the varying pickup reach at a boundary.
+  const complete=Math.floor(b.dist/36000),local=b.dist%36000;
+  const training=complete*4000+Math.min(4000,local), outside=b.dist-training;
+  if(b.trainingFruit+b.courseFruit+b.crevasseCoins!==b.coins||b.trainingFruit>training/2+6||
+    b.courseFruit>(b.dist>=3990?outside/2+6:0)||b.crevasseCoins>(complete*4000+Math.max(0,local-32000))/2+1||
+    b.crevasseCoins%5!==0)throw userError('Неверный сбор на участках');
+}
+function validateResultFields(b) {
+  checkSeasonRun(b);
   const {score,dist,dur,hero}=b;
-  const fields=['score','dist','coins','gates','rings','preciseGates','preciseRings','rules'];
+  const fields=['score','dist','coins','trainingFruit','courseFruit','crevasseCoins','gates','rings','rules','feathers'];
   if(typeof b.runId!=='string'||!/^[a-zA-Z0-9.-]{8,80}$/.test(b.runId)||!fields.every(k=>Number.isSafeInteger(b[k])&&b[k]>=0)
     ||!Number.isFinite(dur)||dur<=0||!['bear','owl'].includes(hero)
-    ||b.preciseGates>b.gates||b.preciseRings>b.rings||b.rules>10||b.coins>dist+10||b.gates+b.rings>dist/2+3
-    ||score!==dist+3*b.coins+8*b.gates+10*b.preciseGates+14*b.rings+14*b.preciseRings+25*b.rules)throw userError('Неверная разбивка очков');
+    ||b.rules>10||b.coins>dist+10||b.gates+b.rings>dist/2+3
+    ||score!==dist+3*b.coins+8*b.gates+14*b.rings+25*b.rules)throw userError('Неверная разбивка очков');
   if (dist > dur*65+20) throw userError('Слишком быстро');
+  validateHarvest(b);
+  const parkMetres=4000*Math.floor(dist/36000)+Math.max(0,Math.min(4000,dist%36000-12000));
+  if(b.feathers>Math.floor(parkMetres/70)+Number(parkMetres>0))throw userError('Неверный сбор перьев');
+}
+function checkedStart(user,b){
+  const parts=/^(\d{13})\.([a-f0-9]{64})$/.exec(b.ticket||'');
+  if(!parts||parts[2]!==rideSignature(user,b,parts[1]))throw userError('Старт этого заезда не подтверждён');
+  return Number(parts[1]);
+}
+function creditedFruit(b){return b.dist>=4000?b.courseFruit+Math.min(b.trainingFruit,b.courseFruit):0;}
+function bonusPass(user,b){
+  const kits=['fireboard','carveSkis','orangeHelmet','pinkGoggles','tubing','sled'];
+  if(b.season!==SEASON||!['tubing','sled'].includes(b.mode)||!/^[a-zA-Z0-9.-]{8,80}$/.test(b.runId||'')||
+    ![b.legacyFeathers,b.expectedUses].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000000)||
+    !Array.isArray(b.paidGear)||b.paidGear.length>kits.length||b.paidGear.some(k=>!kits.includes(k)))throw userError('Неверный билет');
+  const lock=LockService.getScriptLock();lock.waitLock(20000);
+  try{
+    const sh=sheet('Бонусные билеты',['id','перья до сезона','оплаченных заездов','последний билет','покупки за перья','сезон остатка']);
+    const size=sh.getLastRow()-1,rows=size?sh.getRange(2,1,size,6).getValues():[];
+    const at=rows.findIndex(row=>String(row[0])===String(user.id)),row=rows[at];
+    const imported=row&&String(row[5])==='s'+SEASON?Number(row[1]):b.legacyFeathers,used=row?Number(row[2]):0;
+    if(row&&row[3]===b.runId)return {ok:true,admitted:true,uses:used};
+    const paid=new Set([...(row&&row[4]?String(row[4]).split(','):[]),...b.paidGear]);
+    const player=readPlayers().find(p=>String(p.id)===String(user.id));
+    const budget=imported+Number(player&&player.verified_feathers||0)-(paid.size+used)*10;
+    const admitted=used===b.expectedUses&&budget>=10;
+    const next=[user.id,imported,used+Number(admitted),admitted?b.runId:(row?row[3]:''),Array.from(paid).join(','),'s'+SEASON];
+    if(row)sh.getRange(at+2,1,1,6).setValues([next]);else sh.appendRow(next);
+    return {ok:true,admitted,uses:next[2],reason:admitted?'':used!==b.expectedUses?'Баланс обновлён. Выбери спуск ещё раз.':'Для заезда нужно 10 подтверждённых перьев.'};
+  }finally{lock.releaseLock();}
+}
+function submitScore(user, b,walletOnly) {
+  validateResultFields(b);
+  if(walletOnly&&!b.feathers)throw userError('Нет перьев для сохранения');
+  const {score,dist,dur,hero}=b;
+  const start=checkedStart(user,b),end=start+Math.round(dur*1000);
 
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
@@ -161,39 +259,48 @@ function submitScore(user, b) {
     let p = all.filter(function (x) { return String(x.id) === String(user.id); })[0];
     const recent=p&&p.recent_runs?String(p.recent_runs).split(','):[];
     if(recent.indexOf(b.runId)>=0||(recent.length>=32&&archivedReceipt(user.id+':'+b.runId))){
-      return {ok:true,rank:(leaderboard(user,'all').me||{}).rank,weekRank:(leaderboard(user,'week').me||{}).rank,best:p.best};
+      return {ok:true,...seasonTotals(p),rank:(leaderboard(user,'all').me||{}).rank,weekRank:(leaderboard(user,'week').me||{}).rank,best:p.best};
     }
+    // Round-trip time for the asynchronous start request can exceed a frame on mobile.
+    if(start>now||end>now+12000||start<Number(p&&p.last_finish||0))throw userError('Время заезда не подтверждено');
     const prevBest = p ? Number(p.best) || 0 : 0;
     const prevWeek = p && p.week === wk ? Number(p.week_best) || 0 : 0;
-    const newBest = score > prevBest, newWeek = score > prevWeek;
-    const leaderBefore = Number(getSetting('leader_' + wk) || 0);
+    const points=walletOnly?0:score;
+    const newBest = points > prevBest, newWeek = points > prevWeek;
+    const leaderBefore = Number(getSetting(SEASON+'_leader_' + wk) || 0);
+    const earned=walletOnly?0:creditedFruit(b);
+    const giftFruit=Number(p&&p.gift_fruit||0)+earned;
     const np = {
       _row: p ? p._row : 0, id: user.id, name: playerName(user), username: user.username || '',
-      best: Math.max(prevBest, score),
+      best: Math.max(prevBest, points),
       best_dist: newBest ? dist : (p ? p.best_dist : 0), best_hero: newBest ? hero : (p ? p.best_hero : ''),
-      week: wk, week_best: Math.max(prevWeek, score),
+      week: wk, week_best: Math.max(prevWeek, points),
       week_dist: newWeek ? dist : (p && p.week === wk ? p.week_dist : 0), week_hero: newWeek ? hero : (p && p.week === wk ? p.week_hero : ''),
-      runs: (p ? Number(p.runs) || 0 : 0) + 1, last_submit: now, updated: new Date(now),
+      runs: (p ? Number(p.runs) || 0 : 0) + Number(!walletOnly), last_submit: now, updated: new Date(now),
       recent_runs:recent.concat([b.runId]).slice(-32).join(','),
+      total_score:Number(p&&p.total_score||0)+points,collected_fruit:Number(p&&p.collected_fruit||0)+(walletOnly?0:b.trainingFruit+b.courseFruit),
+      verified_feathers:Number(p&&p.verified_feathers||0)+b.feathers,
+      gift_fruit:giftFruit,gift_ready_at:(p&&p.gift_ready_at)||(giftFruit>=GIFT_GOAL?new Date(now):''),
+      last_finish:Math.min(end,now),gift_issued_at:p&&p.gift_issued_at||'',
     };
     // Archive before evicting the oldest in-row receipt. A failed sheet write can be retried under the same lock.
     if(recent.length>=32){
       const key=user.id+':'+recent[0];
-      if(!archivedReceipt(key))sheet('Квитанции заездов',['player:run']).appendRow([key]);
+      if(!archivedReceipt(key))sheet(RECEIPT_TAB,['player:run']).appendRow([key]);
     }
     writePlayer(np);
     if (p) Object.assign(p, np); else all.push(np);
-    const rank = 1 + all.filter(function (x) { return Number(x.best) > np.best; }).length;
+    const rank = 1 + all.filter(function (x) { return Number(x.total_score) > np.total_score; }).length;
     const weekRank = 1 + all.filter(function (x) { return x.week === wk && Number(x.week_best) > np.week_best; }).length;
 
     if (newWeek && weekRank === 1 && score > leaderBefore) {
-      setSetting('leader_' + wk, score);
-      const allTime = Number(getSetting('record') || 0);
-      if (score > allTime) setSetting('record', score);
+      setSetting(SEASON+'_leader_' + wk, score);
+      const allTime = Number(getSetting(SEASON+'_record') || 0);
+      if (score > allTime) setSetting(SEASON+'_record', score);
       const head = score > allTime ? '🏆 <b>НОВЫЙ РЕКОРД ИГРЫ!</b>' : '⛷ <b>Новый лидер недели!</b>';
       postToChannel(head + '\n\n<b>' + esc(np.name) + '</b> — ' + score + ' очков\n' + dist + ' м · ' + HERO[hero] + '\n\nСможешь обогнать?');
     }
-    return { ok: true, best: np.best, weekBest: np.week_best, rank: rank, weekRank: weekRank, newBest: newBest, newWeek: newWeek, name: np.name };
+    return { ok: true, ...seasonTotals(np), best: np.best, weekBest: np.week_best, rank: rank, weekRank: weekRank, newBest: newBest, newWeek: newWeek, name: np.name };
   } finally { lock.releaseLock(); }
 }
 
@@ -201,30 +308,34 @@ function topRows(period, limit) {
   const wk = weekId(), all = readPlayers();
   const rows = period === 'week'
     ? all.filter(function (x) { return x.week === wk && Number(x.week_best) > 0; }).sort(function (a, b) { return b.week_best - a.week_best; })
-    : all.filter(function (x) { return Number(x.best) > 0; }).sort(function (a, b) { return b.best - a.best; });
+    : all.filter(function (x) { return Number(x.total_score) > 0; }).sort(function (a, b) { return b.total_score - a.total_score; });
   return { all: all, rows: rows, top: rows.slice(0, limit || 20) };
 }
 
+function seasonTotals(p){
+  return {totalScore:Number(p.total_score)||0,collected:Number(p.collected_fruit)||0,giftFruit:Number(p.gift_fruit)||0,
+    giftGoal:GIFT_GOAL,giftReady:!!p.gift_ready_at,giftIssued:!!p.gift_issued_at,verifiedFeathers:Number(p.verified_feathers)||0};
+}
 function leaderboard(user, period) {
   period = period === 'all' ? 'all' : 'week';
   const t = topRows(period, 20), wk = weekId();
   const pick = function (p) {
-    return period === 'week' ? { s: Number(p.week_best), d: p.week_dist, h: p.week_hero } : { s: Number(p.best), d: p.best_dist, h: p.best_hero };
+    return period === 'week' ? { s: Number(p.week_best), d: p.week_dist, h: p.week_hero } : { s: Number(p.total_score), d: p.best_dist, h: p.best_hero };
   };
   let me = null;
   const mine = user && t.rows.filter(function (x) { return String(x.id) === String(user.id); })[0];
-  if (mine) { const v = pick(mine); me = { id: mine.id, score: v.s, rank: 1 + t.rows.filter(function (x) { return pick(x).s > v.s; }).length }; }
+  if (mine) { const v = pick(mine); me = { ...seasonTotals(mine), score: v.s, rank: 1 + t.rows.filter(function (x) { return pick(x).s > v.s; }).length }; }
   return {
-    ok: true, period: period, week: wk, me: me,
-    rows: t.top.map(function (p) { const v = pick(p); return { name: p.name, score: v.s, dist: Number(v.d) || 0, hero: v.h }; }),
+    ok: true, season:SEASON,giftGoal:GIFT_GOAL, period: period, week: wk, me: me,
+    rows: t.top.map(function (p) { const v = pick(p); return { name: p.name, score: v.s, collected:Number(p.collected_fruit)||0, giftFruit:Number(p.gift_fruit)||0,dist: Number(v.d) || 0, hero: v.h }; }),
   };
 }
 
 // Смена недели: итоги прошлой недели в канал (один раз)
 function rolloverWeek() {
-  const wk = weekId(), prev = getSetting('week');
+  const wk = weekId(), prev = getSetting(SEASON+'_week');
   if (prev === wk) return;
-  setSetting('week', wk);
+  setSetting(SEASON+'_week', wk);
   if (!prev) return;
   const rows = readPlayers().filter(function (x) { return x.week === prev && Number(x.week_best) > 0; })
     .sort(function (a, b) { return b.week_best - a.week_best; }).slice(0, 3);
@@ -313,7 +424,8 @@ function topText(period) {
   if (!t.length) return period === 'week' ? 'На этой неделе ещё никто не катался — будь первым!' : 'Рекордов пока нет — будь первым!';
   const medal = ['🥇', '🥈', '🥉'];
   return t.map(function (p, i) {
-    const s = period === 'week' ? p.week_best : p.best, d = period === 'week' ? p.week_dist : p.best_dist, h = period === 'week' ? p.week_hero : p.best_hero;
+    if(period==='all')return (medal[i]||(i+1)+'.')+' <b>'+esc(p.name)+'</b> — '+p.total_score+' очк. · 🍊 '+p.collected_fruit;
+    const s=p.week_best,d=p.week_dist,h=p.week_hero;
     return (medal[i] || (i + 1) + '.') + ' <b>' + esc(p.name) + '</b> — ' + s + ' (' + d + ' м, ' + (HERO[h] || '') + ')';
   }).join('\n');
 }
@@ -324,13 +436,13 @@ function handleUpdate(u) {
     const cmd = m.text.trim().split(/[\s@]/)[0].toLowerCase();
     const reply = function (text) { tg('sendMessage', { chat_id: m.chat.id, text: text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: PLAY }); };
     if (cmd === '/top' || cmd === '/week') return reply('🏆 <b>Рекорды недели</b>\n\n' + topText('week'));
-    if (cmd === '/alltime') return reply('🏆 <b>Рекорды за всё время</b>\n\n' + topText('all'));
+    if (cmd === '/alltime') return reply('🏆 <b>Очки сезона</b>\n\n' + topText('all'));
     if (cmd === '/channel') {
       const owner = configuredOwner(), ch = getSetting('channel');
       if (owner && String(m.from.id) === owner) return reply(ch ? 'Рекорды отправляются в канал (id ' + ch + ').' : 'Канал не подключён.');
       return reply('Чтобы рекорды публиковались в канале, добавьте этого бота администратором канала (с правом публиковать сообщения).');
     }
-    return reply('⛷ <b>Белая Сова · Спуск</b>\n\nГорнолыжный склон Шахтерска: катайся за Мишаню или Сову, проходи ворота, делай трюки и собирай 10 правил FIS.\n\n/top — рекорды недели\n/alltime — рекорды за всё время');
+    return reply('⛷ <b>Белая Сова · Спуск</b>\n\nКатайся за Мишаню или Сову, проходи ворота, делай трюки и изучай 10 правил FIS. За 10 000 зачётных мандаринов можно получить один подарок за сезон.\n\n/top — рекорды недели\n/alltime — общий счёт сезона');
   }
   const cm = u.my_chat_member;
   if (cm && cm.chat && cm.chat.type === 'channel' && cm.from) {

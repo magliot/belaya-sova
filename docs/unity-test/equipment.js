@@ -15,20 +15,20 @@ window.MountainEquipment=(()=>{
   function node(tag,cls,content){
     const el=document.createElement(tag);if(cls)el.className=cls;if(content)el.textContent=content;return el;
   }
-  function wallet(d){
+  function wallet(profile){
     const el=node('div','wallet'),icon=node('i','feather');icon.setAttribute('aria-hidden','true');
-    el.append(icon,'Перья '+MountainSaves.featherBalance(d)+'  ·  🍊 '+d.coins);return el;
+    el.append(icon,'Перья '+profile.availableFeathers()+'  ·  🍊 '+profile.data.coins);return el;
   }
   function buyButton(profile,btn,id,currency,label,again,kit){
     const d=profile.data,cost=MountainSaves.price(d,id,currency,kit);
-    const funds=currency==='feathers'?MountainSaves.featherBalance(d):d.coins;
+    const funds=currency==='feathers'?profile.availableFeathers():d.coins;
     const button=btn(label+(cost===undefined?' · максимум':' · '+cost+(currency==='feathers'?' перьев':' 🍊')),
       ()=>{if(profile.buy(id,currency,kit))again();},cost===undefined||funds<cost);
     button.dataset.buy=id;button.dataset.currency=currency;return button;
   }
   function render(body,profile,btn,selected,select){
     const d=profile.data,item=kits[selected],refresh=()=>select(selected);
-    body.append(wallet(d));const tabs=node('div','shelf-tabs');
+    body.append(wallet(profile));const tabs=node('div','shelf-tabs');
     for(const [id,title] of [...Object.entries(kits).map(([id,k])=>[id,k.tab]),['supplies','Бусты']]){
       const tab=btn(title,()=>select(id));tab.dataset.product=id;tab.setAttribute('aria-pressed',id===selected);tabs.append(tab);
     }
@@ -50,13 +50,16 @@ window.MountainEquipment=(()=>{
     }
     product.append(actions,node('p','', 'Улучшение: '+item.tune+'.'));body.append(product);
   }
-  function bonuses(body,profile,btn,start,refresh){
-    const d=profile.data;body.append(wallet(d));
+  function bonuses(body,profile,btn,start){
+    const d=profile.data;body.append(wallet(profile));
+    body.append(node('p','','Один спуск стоит 10 золотых перьев. Мандарины с бонусной трассы пополняют кошелёк.'));
     for(const [id,title,desc] of [['tubing','Плюшки','Скоростной слалом на плюшке. Собирай подарки и мандарины.'],['sled','Снегоход','75 секунд, чтобы сбить снеговиков и собрать подарки.']]){
       const card=node('section','bonus-card');card.append(node('h3','',title),node('p','',desc));
       const actions=node('div','store-actions');
-      if(d.bonuses.includes(id)){const go=btn('Поехали!',()=>start(id));go.dataset.mode=id;actions.append(go);}
-      else for(const via of ['feathers','coins'])actions.append(buyButton(profile,btn,id,via,'Открыть',refresh));
+      const pending=profile.pendingPass;
+      const go=btn(pending?.mode===id?'Повторить вход':'Поехали · 10 перьев',()=>start(id),
+        pending?pending.mode!==id:profile.availableFeathers()<MountainSaves.featherPrice);
+      go.dataset.mode=id;actions.append(go);
       card.append(actions);body.append(card);
     }
   }

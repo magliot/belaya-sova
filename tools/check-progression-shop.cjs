@@ -28,43 +28,30 @@ async function inventoryLimits(){
     paid('tune','coins',key);paid('tune','coins',key);capped('tune','coins',key);
   }
   for(const item of ['boost','mag']){for(let i=0;i<5;i++)paid(item);capped(item);}
-  assert.equal(MountainSaves.price(account.data,'sled','coins'),5000);
-  assert.equal(MountainSaves.price(account.data,'tubing','coins'),3000);
-  paid('tubing','coins');capped('tubing','feathers');paid('sled','feathers');capped('sled','coins');
+  assert.equal(MountainSaves.price(account.data,'sled','coins'),undefined);
+  capped('tubing','coins');capped('sled','feathers');
+  assert(account.useBonus('sled','ticket.one'));assert(account.useBonus('sled','ticket.one'));
+  assert.equal(value(account,'feathers'),0);assert(!account.useBonus('tubing','ticket.two'));
   const restored=open();await restored.load();
   assert.equal(value(restored,'feathers'),0);assert.equal(restored.data.meet.feathers,50);
-  assert.deepEqual(restored.data.bonuses.sort(),['sled','tubing']);
-  assert.deepEqual(restored.data.tuning,{fireboard:2,carveSkis:2,orangeHelmet:2,pinkGoggles:2});
   assert.equal(restored.data.helmets,3);assert.equal(restored.data.coins,account.data.coins);
   const earned=MountainSaves.create({channel:'progression'});await earned.load();
-  const prize={mode:'normal',phase:'over',hero:'owl',stage:3,metres:7731,feather:true,feathers:1,coins:0};
-  for(let n=1;n<=10;n++){
+  const prize={mode:'normal',phase:'over',hero:'owl',stage:3,metres:12731,feather:true,feathers:1,coins:0};
+  for(let n=1;n<=20;n++){
     earned.unlock(prize);assert(earned.finish('park-'+n,prize));assert(!earned.finish('park-'+n,prize));
-    assert.equal(MountainSaves.featherBalance(earned.data),n);
-    assert.deepEqual(earned.data.bonuses,[]);
-    assert.equal(earned.buy('pinkGoggles','feathers'),n===10);
+    if(n===10||n===20)assert(earned.useBonus(n===10?'tubing':'sled','paid-'+n));
+    assert.equal(MountainSaves.featherBalance(earned.data),n%10);
   }
-  assert.equal(earned.data.headgear.owl,'pinkGoggles');assert.equal(MountainSaves.featherBalance(earned.data),0);
-  for(const [flag,expected] of [['prizeFeather',['tubing','sled']],['goldenOwl',['sled']]]){
-    const result=MountainSaves.legacyMerge({hero:'bear',meet:{[flag]:true,feathers:1},gear:{bear:'carveSkis'}},null,0);
-    assert.deepEqual(result.bonuses,expected);assert.equal(result.gear.bear,'standard');
-  }
-  for(const elsewhere of [false,true]){
-    const key='unity_test_v1', wrap=(data,updated)=>JSON.stringify({schema:1,uid:91,updated,data});
-    const initial={hero:'owl',coins:6000,meet:{feathers:20},ownedGear:['fireboard'],gear:{owl:'standard'}};
-    storage.setItem('bsova_tg91_'+key,wrap(initial,1));
-    let incoming;
-    const app={initData:'fixture',initDataUnsafe:{user:{id:91}},isVersionAtLeast:()=>true,
-      CloudStorage:{getItems:(_keys,done)=>{incoming=done;},setItem:(_key,_v,done)=>done(null)}};
-    const local=MountainSaves.create({channel:'test',storage,app});const loading=local.load();
-    assert(local.buy('tubing','coins'));assert(local.buy('pinkGoggles','feathers'));
-    const remote=elsewhere?{...initial,coins:3000,bonuses:['tubing'],ownedGear:['pinkGoggles','fireboard'],
-      payments:{tubing:'coins',pinkGoggles:'feathers'}}:initial;
-    incoming(null,{[key]:wrap(remote,2)});await loading;
-    assert.equal(local.data.coins,3000);assert.equal(value(local,'feathers'),10);
-    assert.equal(local.data.headgear.owl,'pinkGoggles');assert.equal(local.data.gear.owl,'standard');
-    assert.deepEqual(local.data.bonuses,['tubing']);
-  }
+  const key='unity_test_v1',wrap=(data,updated)=>JSON.stringify({schema:1,uid:91,updated,data});
+  const initial={hero:'owl',coins:6000,meet:{feathers:30,prizeFeather:true},bonuses:['sled'],payments:{sled:'feathers'}};
+  storage.setItem('bsova_tg91_'+key,wrap(initial,1));
+  let incoming;
+  const app={initData:'fixture',initDataUnsafe:{user:{id:91}},isVersionAtLeast:()=>true,
+    CloudStorage:{getItems:(_keys,done)=>{incoming=done;},setItem:(_key,_v,done)=>done(null)}};
+  const local=MountainSaves.create({channel:'test',storage,app});const loading=local.load();
+  assert(local.useBonus('tubing','local.one'));assert.equal(value(local,'feathers'),10);
+  incoming(null,{[key]:wrap({...initial,ticketUses:{'0123456789abcdef':1}},2)});await loading;
+  assert.equal(local.data.coins,6000);assert.equal(value(local,'feathers'),0);assert.equal(local.data.legacyFeathers,30);
 }
 async function checkEarnedKits(rides){
   assert.equal(rides.length,6);

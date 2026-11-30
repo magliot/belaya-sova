@@ -18,7 +18,7 @@ public partial class MountainRace : MonoBehaviour {
         public int seed,score,coins,helmets,stage,gates,tricks,rings,combo,maxCombo,polite,gifts,snowmen,
             feathers,encounters,letters,lettersTotal,speed,multiplier=1,eventId,grinds,horns,aidKits;
         public float metres,elapsed,engineNear,enginePan,boulderNear,blizzard,edge,boostSeconds,magnetSeconds;
-        public int letterSide,bonusLocation,crevasseCoins;
+        public int letterSide,bonusLocation,crevasseCoins,trainingFruit,courseFruit;
         public int stageLength=RaceWorld.StageLength,tubingEnd=BonusDistanceLimit(false),sledEnd=BonusDistanceLimit(true);
         public bool boulderChasing;
         public float boulderLine;

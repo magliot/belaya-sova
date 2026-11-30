@@ -1,20 +1,26 @@
 const assert=require('node:assert/strict');
 const {createRanking}=require('../server/preview/ranking.cjs');
-const db=createRanking(':memory:');
+let now=Date.UTC(2026,10,30,4);
+const db=createRanking(':memory:',()=>now);
 const A='0'.repeat(32),B='1'.repeat(32);
-const run={action:'submit',scoring:2,tester:A,runId:'attempt.0001',hero:'bear',dur:42,
-  dist:414,coins:37,gates:2,preciseGates:1,rings:0,preciseRings:0,rules:1,score:576};
+const run={action:'submit',season:'2026-11-30',scoring:3,tester:A,runId:'attempt.0001',mode:'normal',seed:1911,hero:'bear',dur:42,
+  dist:414,coins:37,trainingFruit:37,courseFruit:0,crevasseCoins:0,feathers:0,gates:2,rings:0,rules:1,score:566};
+function start(b){return {...b,ticket:db.handle({...b,action:'begin'}).ticket};}
 try{
-  assert.throws(()=>db.handle({...run,score:575}));
-  assert.throws(()=>db.handle({...run,dist:50000,score:50162}));
-  assert.throws(()=>db.handle({...run,preciseGates:3,score:596}));
-  assert.equal(db.handle(run).best,576);
-  assert.equal(db.handle({...run,score:1076,dist:914}).best,576);
-  assert.equal(db.handle({...run,tester:B,runId:'attempt.0002',dist:614,score:776}).rank,1);
-  assert.equal(db.handle({...run,runId:'attempt.0003',dist:114,score:276}).rank,2);
+  const first=start(run);now+=43000;
+  assert.throws(()=>db.handle({...first,score:575}));
+  assert.throws(()=>db.handle({...first,dist:50000,score:50152}));
+  assert.throws(()=>db.handle({...first,courseFruit:37,trainingFruit:0}));
+  assert.equal(db.handle(first).best,566);
+  assert.equal(db.handle(first).totalScore,566);
+  const second=start({...run,tester:B,runId:'attempt.0002',dist:614,score:766});now+=43000;
+  assert.equal(db.handle(second).rank,1);
+  const third=start({...run,runId:'attempt.0003',dist:114,score:266});now+=43000;
+  assert.equal(db.handle(third).rank,1);
   const result=db.handle({action:'leaderboard',tester:A,period:'week'});
-  assert.deepEqual(result.rows.map(row=>[row.rank,row.score]),[[1,776],[2,576]]);
+  assert.deepEqual(result.rows.map(row=>[row.rank,row.score]),[[1,766],[2,566]]);
   assert.equal(result.me.rank,2);assert.equal(db.handle({action:'leaderboard'}).me,null);
-  assert.equal(db.handle({...run,runId:'attempt.0004',dist:200414,score:200576,dur:9130}).rank,1);
-  console.log('PASS two anonymous identities, public best per person, private rank, idempotent receipts, score validation');
+  const long=start({...run,runId:'attempt.0004',dist:200414,score:200566,courseFruit:20,trainingFruit:17,dur:9130});now+=9131000;
+  assert.equal(db.handle(long).giftFruit,37);assert.equal(db.handle(long).collected,111);
+  console.log('PASS seasonal cumulative score, weekly best, physical fruit, two players, training zero, signed start and retry');
 }finally{db.close();}

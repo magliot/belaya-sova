@@ -386,7 +386,7 @@ public partial class MountainRace {
     string VerifyGroundPickups(){
         var measured=new List<string>();
         foreach(string hero in new[]{"owl","bear"}){
-            foreach(var sample in new[]{("coin",0),("thermos",75),("helmet",275),("aid",275),
+            foreach(var sample in new[]{("coin",0),("coin",RaceWorld.StageLength+10),("coin",RaceWorld.LapLength+10),("thermos",75),("helmet",275),("aid",275),
                      ("magnet",8117),("gift",12225),("letter",1480)}){
                 Menu();ChooseHero(hero);StartRace("{\"mode\":\"normal\",\"seed\":1911}");
                 var (kind,at)=sample;
@@ -397,7 +397,12 @@ public partial class MountainRace {
                 Advance(.13f);
                 Check(item.consumed,hero+" missed "+kind+" on its visible line at "+item.distance);
                 switch(kind){
-                    case "coin":Check(Status.coins>0&&Status.scoreFruit==3*Status.coins,"fruit score");break;
+                    case "coin":
+                        Check(Status.coins>0&&Status.scoreFruit==3*Status.coins,"fruit score");
+                        Check(RaceWorld.StageAt(item.distance)==0
+                            ?Status.trainingFruit==Status.coins&&Status.courseFruit==0
+                            :Status.courseFruit==Status.coins&&Status.trainingFruit==0,"season fruit on "+at);
+                        break;
                     case "thermos":Check(Status.boostSeconds>4&&Status.boost,"coffee activation");break;
                     case "helmet":Check(Status.helmets==1,"helmet credit");break;
                     case "aid":Check(Status.aidKits==1,"aid credit");break;
@@ -420,7 +425,7 @@ public partial class MountainRace {
         World.Add("magnet",4,0,1.2f,.85f);
         var attracted=World.Add("coin",6,4,1.1f,0);
         for(int tick=0;tick<35&&!attracted.consumed;tick++)Advance(1f/60);
-        Check(attracted.consumed&&Status.coins==1&&Status.magnetSeconds>0,"magnet missed nearby off-line fruit");
+        Check(attracted.consumed&&Status.coins==1&&Status.trainingFruit==1&&Status.magnetSeconds>0,"magnet missed nearby off-line fruit");
         Menu();return "both heroes: "+string.Join(", ",measured);
     }
     public string VerifyMechanics(){

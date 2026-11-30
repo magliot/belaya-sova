@@ -113,6 +113,10 @@ public partial class MountainRace {
     }
     void CollectCoin(RaceItem o){
         o.Consume();Status.coins++;Burst(o,true);
+        if(Status.mode=="normal"){
+            if(RaceWorld.StageAt(o.originD)==0)Status.trainingFruit++;
+            else Status.courseFruit++;
+        }
         if(BonusMode)BonusReward(15);else bonusPoints+=5;
         Cue("coin");
     }

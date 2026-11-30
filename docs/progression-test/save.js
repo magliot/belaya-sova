@@ -14,6 +14,8 @@
     return result;
   }
   const ranked=s=>s.mode==='normal'&&s.phase==='over'&&s.rankedResult===true;
+  const season='2026-11-30',giftGoal=10000;
+  const giftCredit=s=>ranked(s)&&s.metres>=4000?count(s.courseFruit)+Math.min(count(s.trainingFruit),count(s.courseFruit)):0;
   const missions=[
     ['gates','Ворота','gates',[12,25,40,60]],['combo','Ворота подряд','maxCombo',[6,12,20,30]],
     ['coins','Мандарины','coins',[25,50,90,140]],['dist','Метры','metres',[400,900,1600,2500]],
@@ -23,11 +25,12 @@
   const upgrades=[280,385,510,660,850];
   const helmetPrice=50,featherPrice=10;
   const items={fireboard:['owl','gear'],carveSkis:['bear','gear'],orangeHelmet:['bear','headgear'],pinkGoggles:['owl','headgear']};
-  const bonusPrices={tubing:3000,sled:5000};
+  const isBonus=mode=>mode==='tubing'||mode==='sled';
   defaults.gear={owl:'standard',bear:'standard'};
   defaults.headgear={owl:'standard',bear:'standard'};
   defaults.ownedGear=[];defaults.tuning={fireboard:0,carveSkis:0,orangeHelmet:0,pinkGoggles:0};
-  defaults.bonuses=[];defaults.payments={};
+  defaults.payments={};defaults.ticketUses={};defaults.confirmedUses=0;defaults.legacyFeathers=0;defaults.season=season;
+  defaults.seasonScore=0;defaults.seasonCollected=0;defaults.seasonGift=0;defaults.verifiedFeathers=0;
   const clone=v=>JSON.parse(JSON.stringify(v));
   const count=v=>Number.isFinite(v)?Math.max(0,Math.floor(v)):0;
   function weekStart(ms){
@@ -39,7 +42,8 @@
   function clean(raw={}){
     const d=clone(defaults);
     if(!obj(raw))return d;
-    for(const k of ['best','coins','mag','boost','helmets','mdone'])d[k]=count(raw[k]);
+    for(const k of ['coins','mag','boost','helmets','mdone'])d[k]=count(raw[k]);
+    if(raw.season===season)for(const k of ['best','seasonScore','seasonCollected','seasonGift','verifiedFeathers'])d[k]=count(raw[k]);
     d.hero=raw.hero==='bear'?'bear':'owl';d.muted=raw.muted===true;
     d.sens=Number.isFinite(raw.sens)?Math.min(10,Math.max(1,Math.round(raw.sens))):4;
     d.mag=Math.min(5,d.mag);d.boost=Math.min(5,d.boost);
@@ -53,12 +57,14 @@
     if(obj(raw.vol))for(const k of Object.keys(d.vol))if(Number.isFinite(raw.vol[k]))d.vol[k]=Math.min(10,count(raw.vol[k]));
     if(obj(raw.meet))d.meet={...d.meet,...raw.meet};
     d.meet.feathers=count(d.meet.feathers);
-    d.bonuses=Array.isArray(raw.bonuses)?Object.keys(bonusPrices).filter(k=>raw.bonuses.includes(k)):
-      Object.keys(bonusPrices).filter(k=>d.meet.prizeFeather||k==='sled'&&d.meet.goldenOwl);
-    for(const id of [...d.ownedGear,...d.bonuses]){
+    d.legacyFeathers=raw.season===season?count(raw.legacyFeathers):d.meet.feathers;
+    d.confirmedUses=count(raw.confirmedUses);
+    for(const id of [...d.ownedGear,'tubing','sled']){
       const currency=raw.payments?.[id];
-      if(currency==='feathers'||currency==='coins'&&id in bonusPrices)d.payments[id]=currency;
+      if(currency==='feathers'||currency==='coins'&&isBonus(id))d.payments[id]=currency;
     }
+    for(const [device,uses] of Object.entries(raw.ticketUses||{}))
+      if(/^[a-f0-9]{16}$/.test(device)&&Number.isSafeInteger(uses)&&uses>0)d.ticketUses[device]=uses;
     if(Array.isArray(raw.fis))d.fis=[...new Set(raw.fis.filter(n=>Number.isInteger(n)&&n>=1&&n<=10))];
     if(Array.isArray(raw.fisContexts))d.fisContexts=mergeContexts([],raw.fisContexts);
     d.fisIntroSeen=raw.fisIntroSeen===true;
@@ -73,7 +79,6 @@
     const preferred=count(cloud.best)>=count(local.best)?{...local,...cloud}:local;
     const out=clean(preferred);
     for(const k of ['goldenOwl','prizeFeather'])if(local.meet?.[k]||cloud.meet?.[k])out.meet[k]=true;
-    out.bonuses=[...new Set([...out.bonuses,...clean(local).bonuses,...clean(cloud).bonuses])];
     return out;
   }
   function completeMissions(d){
@@ -95,12 +100,20 @@
     const legacyLocal={};
     if(!preview)for(const k of Object.keys(defaults)){const v=get(legacy+k);if(v!==null)legacyLocal[k]=v;}
     const valid=v=>obj(v)&&v.schema===1&&v.uid===uid&&obj(v.data);
-    const cached=get(key),storedScores=get(key+'_scores');
+    const cached=get(key),queueKey=key+'_scores_'+season,storedScores=get(queueKey);
     let pendingScores=Array.isArray(storedScores)?storedScores:[];
     let record=valid(cached)?{...cached,data:clean(cached.data)}:
       {schema:1,uid,updated:0,lastRun:'',rows:[],data:clean(legacyLocal)};
     const initial=clone(record.data);
-    if(!Array.isArray(record.rows))record.rows=[];
+    if(cached?.data?.season!==season||!Array.isArray(record.rows))record.rows=[];
+    let device=get(key+'_ticket_device'),pendingPass=get(key+'_pass');
+    function ticketDevice(){
+      if(!/^[a-f0-9]{16}$/.test(device||'')){
+        device=Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join('');
+        put(key+'_ticket_device',device);
+      }
+      return device;
+    }
     let writing=false,queued=false,readyForWrite=!cloud,changed=false,loaded,lastCloudError='';
     const edited=new Set(),gearChoices={gear:new Set(),headgear:new Set()};
     function sendCloud(){
@@ -115,6 +128,10 @@
       });}catch{writing=false;lastCloudError='Облачное сохранение недоступно.';}
     }
     function notify(){onChange(record.data);}
+    function availableFeathers(){
+      const d=record.data;
+      return featherBalance(d,channel==='production'&&uid?d.legacyFeathers+d.verifiedFeathers:d.meet.feathers);
+    }
     function commit(keys,gearHero=record.data.hero){
       changed=true;for(const k of keys)edited.add(k);
       for(const slot of Object.keys(gearChoices))if(keys.includes(slot))gearChoices[slot].add(gearHero);
@@ -135,27 +152,26 @@
           }
           merged.tuning[kit]=Math.max(merged.tuning[kit],other.tuning[kit]);
         }
-        for(const bonus of other.bonuses)if(!merged.bonuses.includes(bonus)){
-          merged.bonuses.push(bonus);if(other.payments[bonus])merged.payments[bonus]=other.payments[bonus];
-        }
+        for(const bonus of ['sled','tubing'])if(other.payments[bonus]==='feathers')merged.payments[bonus]='feathers';
+        for(const [id,n] of Object.entries(other.ticketUses))merged.ticketUses[id]=Math.max(merged.ticketUses[id]||0,n);
+        merged.confirmedUses=Math.max(merged.confirmedUses,other.confirmedUses);
+        merged.legacyFeathers=Math.max(merged.legacyFeathers,other.legacyFeathers);
+        for(const k of ['best','seasonScore','seasonCollected','seasonGift','verifiedFeathers'])merged[k]=Math.max(merged[k],other[k]);
         merged.meet.feathers=Math.max(merged.meet.feathers,other.meet.feathers);
       }
-      merged.bonuses=[...new Set([...merged.bonuses,...migrated.bonuses])];
-      merged.best=Math.max(merged.best,migrated.best);
       for(const flag of ['prizeFeather','goldenOwl'])if(migrated.meet[flag])merged.meet[flag]=true;
       if(changed){
         // A slow Telegram callback must preserve edits already made during this session.
-        const known=new Set([...merged.ownedGear,...merged.bonuses]);
-        const paidElsewhere=record.data.bonuses.reduce((refund,id)=>refund+
-          (!initial.bonuses.includes(id)&&known.has(id)&&record.data.payments[id]==='coins'?bonusPrices[id]:0),0);
+        const known=new Set(merged.ownedGear);
         for(const k of edited)if(k in defaults){
           if(k==='best')merged.best=Math.max(record.data.best,merged.best);
+          else if(k==='confirmedUses'||k==='verifiedFeathers')merged[k]=Math.max(record.data[k],merged[k]);
           else if(k==='meet'){
             for(const name of ['prizeFeather','goldenOwl'])if(record.data.meet[name])merged.meet[name]=true;
             merged.meet.bestStage=Math.max(count(merged.meet.bestStage),count(record.data.meet.bestStage));
             for(const name of ['gifts','aidKits','feathers','yeti'])merged.meet[name]=Math.max(0,count(merged.meet[name])+count(record.data.meet[name])-count(initial.meet[name]));
           }else if(k==='ownedGear')merged.ownedGear=[...new Set([...merged.ownedGear,...record.data.ownedGear])];
-          else if(k==='bonuses')merged.bonuses=[...new Set([...merged.bonuses,...record.data.bonuses])];
+          else if(k==='ticketUses'){for(const [id,n] of Object.entries(record.data.ticketUses))merged.ticketUses[id]=Math.max(merged.ticketUses[id]||0,n);}
           else if(k==='payments'){for(const [id,via] of Object.entries(record.data.payments))if(!known.has(id))merged.payments[id]=via;}
           else if(k in gearChoices){for(const hero of gearChoices[k])merged[k][hero]=record.data[k][hero];}
           else if(k==='tuning'){for(const kit of Object.keys(initial.tuning))merged.tuning[kit]=Math.max(merged.tuning[kit],record.data.tuning[kit]);}
@@ -164,8 +180,8 @@
           else if(k==='testerKey')merged.testerKey=merged.testerKey||record.data.testerKey;
           else if(k==='coll'){
             for(const c of record.data.coll)if(!merged.coll.some(entry=>entry.w===c.w&&entry.i===c.i))merged.coll.push(c);
-          }else if(['coins','helmets','mdone','boost','mag'].includes(k)){
-            merged[k]=Math.max(0,merged[k]+record.data[k]-initial[k]+(k==='coins'?paidElsewhere:0));
+          }else if(['coins','helmets','mdone','boost','mag','seasonScore','seasonCollected','seasonGift'].includes(k)){
+            merged[k]=Math.max(0,merged[k]+record.data[k]-initial[k]);
             if(k==='boost'||k==='mag')merged[k]=Math.min(5,merged[k]);
           }
           else merged[k]=record.data[k];
@@ -194,7 +210,25 @@
       },
       change(keys,edit,hero){edit(record.data);commit(keys,hero);},
       get pendingScores(){return pendingScores;},
-      savePending(scores){pendingScores=scores;put(key+'_scores',scores);},
+      savePending(scores){pendingScores=scores;put(queueKey,scores);},
+      availableFeathers,
+      confirmFeathers(n){
+        if(Number.isSafeInteger(n)&&n>record.data.verifiedFeathers){record.data.verifiedFeathers=n;commit(['verifiedFeathers']);}
+      },
+      get pendingPass(){return pendingPass;},
+      savePass(pass){pendingPass=pass;put(key+'_pass',pass);},
+      confirmUses(n){
+        if(Number.isSafeInteger(n)&&n>record.data.confirmedUses){record.data.confirmedUses=n;commit(['confirmedUses']);}
+      },
+      useBonus(mode,id){
+        if(!isBonus(mode)||!id)return false;
+        if(record.lastTicket===id)return true;
+        const d=record.data;
+        if(featherBalance(d)<featherPrice)return false;
+        const deviceId=ticketDevice();
+        d.ticketUses[deviceId]=(d.ticketUses[deviceId]||0)+1;
+        record.lastTicket=id;commit(['ticketUses']);return true;
+      },
       testerKey(){
         if(!record.data.testerKey){
           record.data.testerKey=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
@@ -204,16 +238,13 @@
       },
       buy(kind,currency,upgradeItem){
         const s=record.data,cost=price(s,kind,currency,upgradeItem);
-        const feathers=kind in items||kind in bonusPrices&&currency==='feathers';
-        if(cost==null||(feathers?featherBalance(s):s.coins)<cost)return false;
+        const feathers=kind in items;
+        if(cost==null||(feathers?availableFeathers():s.coins)<cost)return false;
         if(!feathers)s.coins-=cost;
-        if(kind in items||kind in bonusPrices){
-          s.payments[kind]=feathers?'feathers':'coins';
-          const fields=['payments'];if(!feathers)fields.push('coins');
-          if(kind in items){
-            const [hero,slot]=items[kind];s.ownedGear.push(kind);s[slot][hero]=kind;
-            commit([...fields,'ownedGear',slot],hero);
-          }else{s.bonuses.push(kind);commit([...fields,'bonuses']);}
+        if(feathers){
+          s.payments[kind]='feathers';
+          const [hero,slot]=items[kind];s.ownedGear.push(kind);s[slot][hero]=kind;
+          commit(['payments','ownedGear',slot],hero);
         }else if(kind==='tune'){
           s.tuning[upgradeItem||s.gear[s.hero]]++;commit(['coins','tuning']);
         }else{s[kind]++;commit(['coins',kind]);}
@@ -249,7 +280,12 @@
           d.mdone++;return false;
         });
         completeMissions(d);d.coins+=count(state.coins);
-        if(ranked(state))d.best=Math.max(d.best,count(state.score));
+        if(ranked(state)){
+          d.best=Math.max(d.best,count(state.score));
+          d.seasonScore+=count(state.score);
+          d.seasonCollected+=count(state.trainingFruit)+count(state.courseFruit);
+          d.seasonGift+=giftCredit(state);
+        }
         d.meet.bestStage=Math.max(count(d.meet.bestStage),stats.stage);d.meet.gifts=count(d.meet.gifts)+count(state.gifts);
         d.meet.aidKits=count(d.meet.aidKits)+count(state.aidKits);
         d.meet.feathers=count(d.meet.feathers)+count(state.feathers);d.meet.yeti=count(d.meet.yeti)+count(state.encounters);
@@ -259,7 +295,7 @@
         record.rows.sort((a,b)=>b.score-a.score||a.date-b.date);
         const week=record.rows.filter(r=>r.date>=weekStart(now())).slice(0,25);
         record.rows=[...new Set([...record.rows.slice(0,25),...week])].sort((a,b)=>b.score-a.score||a.date-b.date);
-        commit(['missions','mdone','coins','best','meet']);return true;
+        commit(['missions','mdone','coins','best','meet','seasonScore','seasonCollected','seasonGift']);return true;
       }
     };
   }
@@ -270,15 +306,21 @@
     let sending;
     async function call(action,payload){
       const identity=preview?{tester:profile.testerKey()}:{initData:app?.initData||''};
-      const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body:JSON.stringify({action,...identity,...payload})});
-      const result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||'Рейтинг недоступен');return result;
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
+      try{
+        const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},signal:controller.signal,
+          body:JSON.stringify({action,...identity,...payload})});
+        const result=await response.json();
+        if(!response.ok||!result.ok){const e=Error(result.error||'Рейтинг недоступен');e.permanent=result.permanent===true;throw e;}
+        return result;
+      }finally{clearTimeout(timeout);}
     }
     async function sendPending(){
       const results=new Map();
       while(profile.pendingScores.length){
-        const score=profile.pendingScores[0],receipt=await call('submit',score);
-        results.set(score.runId,receipt);
+        const score=profile.pendingScores[0];
+        try{const receipt=await call(score.walletOnly?'feathers':'submit',score);profile.confirmFeathers(receipt.verifiedFeathers);results.set(score.runId,receipt);}
+        catch(error){if(!error.permanent)throw error;results.set(score.runId,{rejected:error.message});}
         profile.savePending(profile.pendingScores.filter(row=>row.runId!==score.runId));
       }
       return results;
@@ -290,33 +332,60 @@
     }
     return {
       async top(period){
-        if(endpoint)return call('leaderboard',{period});
+        if(endpoint){const list=await call('leaderboard',{period});profile.confirmFeathers(list.me?.verifiedFeathers);return list;}
+        if(period==='all'){
+          const d=profile.data,me={rank:1,score:d.seasonScore,totalScore:d.seasonScore,collected:d.seasonCollected,giftFruit:d.seasonGift,giftGoal};
+          return {rows:d.seasonScore?[{...me,name:'Мои заезды'}]:[],me:d.seasonScore?me:null,local:true};
+        }
         const age=period==='week'?weekStart(Date.now()):0;
         return {rows:profile.rows.filter(r=>r.date>=age).slice(0,25).map(r=>({...r,name:'Мой заезд'})),local:true};
       },
       flush,
-      async submit(s,id){
-        if(!canSubmit||!id||!ranked(s))return null;
+      async admitBonus(mode,id){
+        if(channel!=='production'||!app?.initData)
+          return {admitted:profile.useBonus(mode,id),reason:'Для спуска нужно 10 перьев.'};
+        let pass=profile.pendingPass;
+        if(pass&&pass.mode!==mode)return {admitted:false,reason:'Заверши вход в уже выбранный бонус.'};
+        if(!pass){
+          const d=profile.data;
+          pass={season,runId:id,mode,expectedUses:d.confirmedUses,legacyFeathers:d.legacyFeathers,
+            paidGear:Object.keys(d.payments).filter(key=>d.payments[key]==='feathers')};
+          profile.savePass(pass);
+        }
+        await flush();
+        const result=await call('bonusPass',pass);
+        profile.confirmUses(result.uses);profile.savePass(null);
+        return result;
+      },
+      async begin(mode,hero,seed,id){
+        if(!canSubmit||mode!=='normal')return null;
+        try{return (await call('begin',{runId:id,scoring:3,season,mode,seed,hero})).ticket||null;}
+        catch{return null;}
+      },
+      async submit(s,id,startTicket){
+        const walletOnly=!ranked(s);
+        if(!canSubmit||!id||(walletOnly&&(s.mode!=='normal'||s.phase!=='over'||!(s.feathers>0))))return null;
+        const ticket=await startTicket;
+        if(!ticket)return {rejected:'Старт не подтверждён сервером'};
         const queue=profile.pendingScores;
-        if(!queue.some(row=>row.runId===id))profile.savePending([...queue,{runId:id,scoring:2,score:count(s.score),
+        if(!queue.some(row=>row.runId===id))profile.savePending([...queue,{runId:id,scoring:3,season,mode:'normal',seed:s.seed,ticket,score:count(s.score),walletOnly,feathers:count(s.feathers),
           dist:count(s.metres),dur:+Number(s.elapsed).toFixed(1),hero:s.hero,stage:count(s.stage)+1,
-          // Keep the receipt compatible with already queued results from the fork-based course.
-          coins:count(s.coins),gates:count(s.gates),rings:count(s.rings),preciseGates:0,
-          preciseRings:0,rules:s.fis?.length||0}]);
+          coins:count(s.coins),trainingFruit:count(s.trainingFruit),courseFruit:count(s.courseFruit),crevasseCoins:count(s.crevasseCoins),
+          gates:count(s.gates),rings:count(s.rings),rules:s.fis?.length||0}]);
         return (await flush()).get(id)||null;
       }
     };
   }
-  function featherBalance(d){
-    return Math.max(0,count(d.meet?.feathers)-Object.values(d.payments||{}).filter(v=>v==='feathers').length*featherPrice);
+  function featherBalance(d,earned=d.meet?.feathers){
+    const uses=Object.values(d.ticketUses||{}).reduce((sum,n)=>sum+n,0);
+    return Math.max(0,count(earned)-(Math.max(uses,count(d.confirmedUses))+Object.values(d.payments||{}).filter(v=>v==='feathers').length)*featherPrice);
   }
   function price(d,kind,currency,upgradeItem){
     if(kind==='mag'||kind==='boost')return upgrades[d[kind]];
     if(kind==='helmets'&&d.helmets<3)return helmetPrice;
     if(kind in items&&!d.ownedGear.includes(kind)&&(!currency||currency==='feathers'))return featherPrice;
-    if(kind in bonusPrices&&!d.bonuses.includes(kind))return currency==='feathers'?featherPrice:currency==='coins'?bonusPrices[kind]:undefined;
     const kit=upgradeItem||d.gear[d.hero];
     if(kind==='tune'&&d.ownedGear.includes(kit)&&d.tuning[kit]<2)return upgrades[d.tuning[kit]];
   }
-  root.MountainSaves={create,leaderboard,legacyMerge,words,missions,upgrades,price,featherBalance,featherPrice,bonusPrices};
+  root.MountainSaves={create,leaderboard,legacyMerge,words,missions,upgrades,price,featherBalance,featherPrice,isBonus,season,giftGoal,giftCredit};
 })(typeof window==='undefined'?globalThis:window);

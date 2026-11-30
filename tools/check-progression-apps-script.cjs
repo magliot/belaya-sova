@@ -23,51 +23,73 @@ class Sheet {
         findNext:()=>values().some(line=>line.includes(key))?{}:null};}};
   }
 }
+const {createHmac}=require('node:crypto');
 const properties=new Map(),sheets=new Map(),book={getSheetByName:name=>sheets.get(name),
-  insertSheet(name){const sh=new Sheet();sheets.set(name,sh);return sh;}};
-let locks=0;
-const ctx=vm.createContext({console,SpreadsheetApp:{getActiveSpreadsheet:()=>book},
+  insertSheet(name){const sh=new Sheet();sheets.set(name,sh);return sh;},toast(){}};
+let locks=0,now=Date.UTC(2026,10,30,3);
+const clock=class extends Date{static now(){return now;}};
+const ctx=vm.createContext({console,Date:clock,SpreadsheetApp:{getActiveSpreadsheet:()=>book},
+  Utilities:{computeHmacSha256Signature:(msg,key)=>Array.from(createHmac('sha256',key).update(msg).digest())},
   LockService:{getScriptLock:()=>({waitLock(){assert.equal(locks++,0);},releaseLock(){assert.equal(--locks,0);}})},
-  PropertiesService:{getScriptProperties:()=>({getProperty:k=>properties.get(k),setProperty:(k,v)=>properties.set(k,v)})},
+  PropertiesService:{getScriptProperties:()=>({getProperties:()=>({BOT_TOKEN:'isolated-unit-fixture'}),getProperty:k=>properties.get(k),setProperty:(k,v)=>properties.set(k,v)})},
   ContentService:{MimeType:{JSON:'json'},createTextOutput:text=>({setMimeType:()=>JSON.parse(text)})}});
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../server/apps-script/Code.gs'),'utf8'),ctx);
-const week=ctx.weekId(),oldHeader=['id','name','username','best','best_dist','best_hero','week','week_best','week_dist','week_hero','runs','last_submit','updated'];
-const me={id:571,first_name:'Тест'},prior=[571,'Старое имя','',1420,1000,'bear',week,600,490,'owl',17,0,'2026-01-10'];
-const rival=[891,'Лидер','',1750,1200,'owl',week,800,670,'bear',23,0,'2026-01-10'];
-const players=new Sheet([oldHeader.slice(),prior.slice(),rival.slice()]);sheets.set('Игроки',players);
-const table=()=>ctx.readPlayers().find(p=>p.id===me.id);
+const season=ctx.doGet().season,me={id:571,first_name:'Тест'},rival={id:891,first_name:'Другой'};
+const archive=new Sheet([['id','best'],[me.id,1420],[rival.id,1750]]);
+sheets.set('Игроки',archive);ctx.prepareSeason();ctx.prepareSeason();
+assert.equal(ctx.readPlayers().length,2);assert(ctx.readPlayers().every(p=>p.total_score===0&&p.gift_fruit===0));
+assert.equal(ctx.leaderboard(null,'all').rows.length,0);
+const base={mode:'normal',seed:1911,scoring:3,season,hero:'owl',dist:1000,dur:65,coins:35,trainingFruit:35,courseFruit:0,crevasseCoins:0,gates:3,rings:0,rules:1,feathers:0};
+const sheetPlayer=()=>ctx.readPlayers().find(p=>p.id===me.id);
+let serial=0;
+function ride(user,values={},walletOnly=false){
+  const b={...base,...values,runId:'season.ride.'+(++serial)};
+  b.score=b.dist+3*b.coins+8*b.gates+14*b.rings+25*b.rules;
+  b.ticket=ctx.beginRide(user,b).ticket;now+=Math.ceil(b.dur*1000)+1;
+  return {b,result:ctx.submitScore(user,b,walletOnly)};
+}
+assert.throws(()=>ctx.beginRide(me,{...base,runId:'old.client',scoring:2}),/Обнови/);
+for(const mode of ['tubing','sled','review'])assert.throws(()=>ctx.beginRide(me,{...base,runId:'mode.test',mode}),/старт/);
+const training=ride(me);assert.equal(training.result.giftFruit,0);assert.equal(training.result.collected,35);
+const forest=ride(me,{dist:4850,dur:260,trainingFruit:12,courseFruit:18,coins:30});
+assert.equal(forest.result.giftFruit,30);assert.equal(forest.result.totalScore,training.b.score+forest.b.score);
+assert.equal(sheetPlayer().runs,2);assert.equal(ctx.submitScore(me,forest.b).giftFruit,30);assert.equal(sheetPlayer().runs,2);
+assert.throws(()=>ctx.submitScore(me,{...training.b,courseFruit:35,trainingFruit:0}),/сбор/);
+assert.throws(()=>ctx.submitScore(rival,forest.b),/Старт/);
+assert.throws(()=>ctx.submitScore(me,{...forest.b,seed:7}),/Старт/);
+assert.throws(()=>ctx.submitScore(me,{...forest.b,score:0}),/разбивка/);
+const tooEarly={...forest.b,runId:'timing.test'};tooEarly.ticket=ctx.beginRide(me,tooEarly).ticket;
+assert.throws(()=>ctx.submitScore(me,tooEarly),/Время/);
+const balance=sheetPlayer().total_score;
+const feather=ride(me,{dist:12500,dur:600,feathers:2,rings:2},true);
+assert.equal(sheetPlayer().verified_feathers,2);assert.equal(sheetPlayer().total_score,balance);
+const paid={season,runId:'bonus.first',mode:'sled',legacyFeathers:28,expectedUses:0,paidGear:['fireboard']};
+assert.equal(ctx.bonusPass(me,paid).uses,1);assert.equal(ctx.bonusPass(me,paid).uses,1);
+assert.equal(ctx.bonusPass(me,{...paid,runId:'other.device'}).admitted,false);
+assert.equal(ctx.bonusPass(me,{...paid,runId:'bonus.again',expectedUses:1,mode:'tubing'}).uses,2);
+assert.equal(ctx.bonusPass(me,{...paid,runId:'bonus.third',expectedUses:2,legacyFeathers:500}).admitted,false);
+for(let i=0;i<25;i++)ride(me,{dist:18500,dur:820,coins:400,trainingFruit:100,courseFruit:300});
+const before=sheetPlayer();assert(before.gift_fruit>=10000);assert(before.gift_ready_at);
+ctx.submitScore(me,training.b);assert.equal(sheetPlayer().runs,before.runs);
+const sh=sheets.get('Сезон '+season),issuedCol=sh.rows[0].indexOf('gift_issued_at')+1;
+book.getActiveRange=()=>({getSheet:()=>sh,getNumRows:()=>1,getRow:()=>before._row});sh.getName=()=>'Сезон '+season;
+ctx.markSeasonGiftIssued();const issued=sh.getRange(before._row,issuedCol).getValue();assert(issued instanceof Date);
+for(let i=0;i<27;i++)ride(me,{dist:18500,dur:820,coins:400,trainingFruit:100,courseFruit:300});
+assert(sheetPlayer().gift_fruit>=20000);now+=1000;ctx.markSeasonGiftIssued();ride(me);
+const afterArchive=sheetPlayer().runs;ctx.submitScore(me,training.b);assert.equal(sheetPlayer().runs,afterArchive);
+assert.equal(sheetPlayer().gift_issued_at,issued);assert.equal(+sheetPlayer().gift_ready_at,+before.gift_ready_at);
+assert.equal(ctx.leaderboard(me,'all').me.giftIssued,true);
+const beforeBonus=sheetPlayer().gift_fruit;
+ride(me,{dist:36080,dur:1600,trainingFruit:60,courseFruit:100,crevasseCoins:25,coins:185});
+assert.equal(sheetPlayer().gift_fruit-beforeBonus,160);
+ride(rival,{dist:38000,dur:1700});
 const guest=ctx.doPost({postData:{contents:JSON.stringify({action:'leaderboard',period:'all'})}});
-assert.deepEqual(guest.rows.map(p=>[p.name,p.score]),[['Лидер',1750],['Старое имя',1420]]);
-assert.ok(guest.rows.every(p=>!Object.hasOwn(p,'id')));
-const attempt={runId:'check-1911-0001',scoring:2,score:1257,dist:1000,dur:61,hero:'owl',
-  coins:35,gates:3,preciseGates:1,rings:2,preciseRings:1,rules:3};
-for(const scoring of [undefined,1,'2']){
-  assert.throws(()=>ctx.submitScore(me,{score:7000,dist:700,dur:50,hero:'owl',scoring}),/Обнови игру/);
-}
-// 1000 + 105 + 24 + 10 + 28 + 14 + 75 = 1256.
-assert.throws(()=>ctx.submitScore(me,attempt),/разбивка/);attempt.score=1256;
-for(const change of [{runId:undefined},{score:1256.5},{dist:1000.2},{hero:'bad'},{preciseGates:4},{rules:11}]){
-  assert.throws(()=>ctx.submitScore(me,{...attempt,...change}),/разбивка/);
-}
-assert.equal(players.getLastRow(),3);assert.equal(table().runs,17);
-const first=ctx.submitScore(me,attempt);
-assert.equal(first.rank,2);assert.equal(first.best,1420);assert.equal(first.weekBest,1256);
-assert.equal(table().best_dist,1000);assert.equal(table().best_hero,'bear');
-assert.equal(players.rows[0][13],'recent_runs');assert.deepEqual(players.rows[2],rival);
-assert.equal(ctx.submitScore(me,attempt).best,1420);assert.equal(table().runs,18);
-for(let i=2;i<=39;i++)ctx.submitScore(me,{...attempt,runId:'check-1911-'+String(i).padStart(4,'0')});
-assert.equal(table().runs,56);ctx.submitScore(me,attempt);assert.equal(table().runs,56);
-const winning={...attempt,runId:'check-1911-win',score:1906,dist:1650};
-assert.equal(ctx.submitScore(me,winning).rank,1);assert.equal(table().best,1906);
-assert.equal(table().runs,57);assert.equal(locks,0);
-assert.equal(ctx.leaderboard(null,'all').rows[0].score,1906);
-const longRide={...attempt,runId:'eleven-loops',dist:220000,dur:8200,score:220256};
-assert.equal(ctx.submitScore({id:111,first_name:'Дальняя дистанция'},longRide).best,220256);
-console.log('Apps Script VM PASS · legacy writes rejected, original rows 1420/1750 · ranked 1256, 1906 · retry after 38 newer rides ignored · eleven laps accepted');
-
+assert.equal(guest.rows[0].score,sheetPlayer().total_score);assert.equal(ctx.leaderboard(rival,'week').me.rank,1);
+assert.deepEqual(archive.rows,[['id','best'],[me.id,1420],[rival.id,1750]]);assert.equal(locks,0);
+console.log('Season server PASS: archive, training 0, forest +30, cumulative score, delayed duplicate, one gift at 10k and after 20k, two paid entries across devices, verified feathers');
 const replies=[];
 ctx.tg=(method,body)=>{replies.push({method,body});return {ok:true};};
-assert.equal(ctx.doGet().apiRevision,'24c-polling');
+assert.equal(ctx.doGet().apiRevision,'30a-season');
 const emptyUpdate=ctx.doPost({postData:{contents:JSON.stringify({update_id:0})}});
 assert.equal(emptyUpdate.error,'unsupported action');
 assert.equal(replies.length,0);

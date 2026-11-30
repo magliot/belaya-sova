@@ -54,7 +54,8 @@ public static class CourseRideChecks {
                     if(s.metres<RaceWorld.LapLength+100||stageSeen!=(1<<RaceWorld.StageCount)-1||!s.rankedResult)
                         throw new InvalidOperationException("Continuous run ended early at "+s.metres+" m, stage "+s.stage+" lane "+race.Lane+" · "+s.message);
                     Debug.Log("CONTINUOUS LAP PASS seed 1911, ordinary start: "+s.metres+" m, nine stages, lap "+lap+
-                        ", "+s.coins+" mandarins, "+s.gates+" gates, "+s.rings+" rings, "+
+                        ", "+s.coins+" mandarins (training "+s.trainingFruit+", outside "+s.courseFruit+", crevasses "+s.crevasseCoins+
+                        ", gift "+(s.courseFruit+Math.Min(s.trainingFruit,s.courseFruit))+"), "+s.gates+" gates, "+s.rings+" rings, "+
                         s.score+" points = "+s.scoreDistance+" distance + "+s.scoreFruit+" fruit + "+s.scoreGates+" gates + "+
                         s.scoreRings+" rings + "+s.scoreFis+" FIS, finish: "+s.message);
                     race=null;EditorApplication.Exit(0);return;

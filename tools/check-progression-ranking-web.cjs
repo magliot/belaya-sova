@@ -4,13 +4,20 @@ const fs=require('node:fs'),path=require('node:path');
 const {chromium}=require(process.env.DANCE_BROWSER_MODULE||'playwright');
 const root=new URL(process.argv[2]||'http://127.0.0.1:8784/');
 async function main(){
-  const browser=await chromium.launch();
+  const local=['localhost','127.0.0.1'].includes(root.hostname);
+  const board=local?require('../server/preview/ranking.cjs').createRanking(':memory:'):null;
+  const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const reports=[],evidence=path.resolve('course-checks/mountain-race/progression');
   fs.mkdirSync(evidence,{recursive:true});
   try{
     for(const [hero,seed] of [['owl',1911],['bear',783]]){
       const context=await browser.newContext({viewport:{width:384,height:832},hasTouch:true});
       try{
+        if(board)await context.route('**/rank',route=>{
+          const body=route.request().postDataJSON();
+          try{return route.fulfill({json:board.handle(body),headers:{'Access-Control-Allow-Origin':'*'}});}
+          catch(error){return route.fulfill({status:400,json:{ok:false,permanent:true,error:error.message},headers:{'Access-Control-Allow-Origin':'*'}});}
+        });
         await context.addInitScript(()=>{
           let handle;
           Object.defineProperty(window,'onMountainState',{get:()=>handle,set:fn=>{handle=s=>{window.latestRide=s;fn(s);};}});
@@ -34,6 +41,7 @@ async function main(){
         assert.equal(s.score,sum);assert.equal(await page.locator('#breakdown .stat').count(),5);
         await page.waitForFunction(()=>document.querySelector('#rankStatus').textContent.includes('Место #'),null,{timeout:35000});
         const receipt=await page.locator('#rankStatus').innerText();
+        assert(receipt.includes('к подарку +0')&&s.courseFruit===0&&s.trainingFruit===s.coins);
         await page.screenshot({path:path.join(evidence,hero+'-result.png')});
         await page.locator('#exitResult').tap();await page.locator('#play').waitFor();
         assert.equal(Number(await page.locator('#bank').innerText()),s.coins);
@@ -48,6 +56,6 @@ async function main(){
       }finally{await context.close();}
     }
     fs.writeFileSync(path.join(evidence,'receipt.json'),JSON.stringify(reports,null,2));
-  }finally{await browser.close();}
+  }finally{if(board)board.close();await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

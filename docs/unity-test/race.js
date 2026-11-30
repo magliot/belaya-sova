@@ -153,9 +153,24 @@
   function onState(s){
     if(!s||typeof s.phase!=='string')return;
     const prev=snapshot;snapshot=s;
+    if(run?.admitting)return;
     if(prev?.phase==='play'&&s.phase!=='play')finger=tapFinger=null;
     if(pendingStart&&s.mode===pendingStart.mode&&s.seed===pendingStart.seed&&s.phase===(s.mode==='review'?'review':'play')){
       const {useHelmet,timeout}=pendingStart;pendingStart=null;clearTimeout(timeout);$('loading').hidden=true;
+      if(MountainSaves.isBonus(s.mode)){
+        const ride=run;ride.admitting=true;command('PauseRide');
+        $('loading').hidden=false;setText('loadText','Проверяем билет…');
+        ranking.admitBonus(s.mode,ride.id).catch(()=>({admitted:false,reason:'Не удалось проверить билет. Повтори вход при подключении.'})).then(answer=>{
+          if(run!==ride)return;
+          ride.admitting=false;$('loading').hidden=true;
+          if(!answer.admitted){
+            leave();switchPanel('bonuses');
+            const info=document.createElement('p');info.textContent=answer.reason;$('panelBody').prepend(info);return;
+          }
+          if(document.hidden||app?.isActive===false||requestPause){draw(snapshot,null);return;}
+          command('ResumeRide');canvas.focus();
+        });return;
+      }
       if(run?.mode==='normal'&&!profile.data.fisIntroSeen)profile.change(['fisIntroSeen'],d=>{d.fisIntroSeen=true;});
       if(useHelmet)profile.change(['helmets'],d=>{d.helmets=Math.max(0,d.helmets-1);});
     }
@@ -192,10 +207,12 @@
         }));
         setText('resultExtra','Новый рекорд!');$('resultExtra').hidden=!(s.rankedResult&&s.score>oldBest);
         $('resultBonuses').hidden=!s.feather;
-        setText('rankStatus',!s.rankedResult?'Вне зачёта · мандарины в кошельке':release.previewBoard||app&&release.channel==='production'?'Отправляем результат…':'Результат сохранён на устройстве');
-        const current=run.id;ranking.submit(s,current).then(r=>{
-          if(r&&current===run?.id)setText('rankStatus',(release.previewBoard?'Тестовый рейтинг · ':'')+'Место #'+r.rank+' · за неделю #'+r.weekRank);
-        }).catch(()=>{if(current===run?.id)setText('rankStatus','Сервер рейтинга недоступен. Рекорд сохранён на устройстве.');});
+        setText('rankStatus',!s.rankedResult?'Вне зачёта · мандарины в кошельке':release.previewBoard||app&&release.channel==='production'?'Отправляем результат…':'Заезд на устройстве');
+        const current=run.id;ranking.submit(s,current,run.startTicket).then(r=>{
+          if(!r||current!==run?.id||!s.rankedResult)return;
+          setText('rankStatus',r.rejected?r.rejected+' · заезд сохранён на устройстве':
+            'Место #'+r.rank+' · '+r.totalScore+' очк. за сезон · к подарку +'+MountainSaves.giftCredit(s)+' 🍊 ('+r.giftFruit+' / '+r.giftGoal+')');
+        }).catch(()=>{if(current===run?.id)setText('rankStatus','Результат в очереди. Повторим отправку при открытии меню.');});
       }
     }
   }
@@ -203,7 +220,8 @@
   function start(mode,retry=false){
     if(!ready||pendingStart)return;
     const d=profile.data;
-    if(!(mode in modes)||(mode==='tubing'||mode==='sled')&&!d.bonuses.includes(mode))return;
+    if(!(mode in modes))return;
+    if(MountainSaves.isBonus(mode)&&(profile.pendingPass?profile.pendingPass.mode!==mode:profile.availableFeathers()<MountainSaves.featherPrice)){leave();switchPanel('bonuses');return;}
     try{
       const seed=retry&&run?run.seed:seedOverride??(crypto.getRandomValues(new Uint32Array(1))[0]&0x7fffffff);
       const config={mode,seed,sensitivity:d.sens,helmets:d.helmets,boost:d.boost,mag:d.mag,collectedLetters:d.coll.length,...MountainEquipment.config(d)};
@@ -213,6 +231,7 @@
       }
       config.showFisHints=mode==='normal'&&!d.fisIntroSeen;
       run={id:crypto.randomUUID?.()||String(Date.now())+Math.random(),seed,mode};requestPause=false;panel='';
+      run.startTicket=ranking.begin(mode,d.hero,seed,run.id);
       if(snapshot.hero!==d.hero)command('ChooseHero',d.hero);
       performance.mark('mountain-start-input');
       pendingStart={mode,seed,useHelmet:mode==='normal'&&config.helmets>0,
@@ -233,7 +252,8 @@
   }
   function bankInterruptedRide(){
     if(run&&run.mode!=='review'&&!run.practice&&snapshot?.phase==='pause'){
-      profile.finish(run.id,{...snapshot,phase:'over',rankedResult:false});
+      const state={...snapshot,phase:'over',rankedResult:false};
+      if(profile.finish(run.id,state)&&state.mode==='normal'&&state.feathers)ranking.submit(state,run.id,run.startTicket).catch(()=>{});
     }
   }
   function suspended(){if(run&&snapshot?.phase!=='pause')requestPause=true;pause();}
@@ -350,14 +370,23 @@
   }
   async function showTop(body){
     const request=++topRequest;const buttons=document.createElement('div');buttons.className='row';
-    for(const [period,title] of [['week','Неделя'],['all','Всё время']])buttons.append(btn(title,()=>{rankPeriod=period;switchPanel('top');},period===rankPeriod));
+    for(const [period,title] of [['all','Сезон'],['week','Рекорд недели']])buttons.append(btn(title,()=>{rankPeriod=period;switchPanel('top');},period===rankPeriod));
     body.append(buttons);const hint=document.createElement('p');body.append(hint);
     hint.textContent='Загрузка…';
     try{
       const result=await ranking.top(rankPeriod);if(request!==topRequest||panel!=='top')return;
-      hint.textContent=(result.local?'На этом устройстве':release.previewBoard?'Тестовый общий зачёт':'Общий зачёт')+(result.me?' · твоё место #'+result.me.rank:'');
+      hint.textContent=(result.local?'На этом устройстве':release.previewBoard?'Тестовый рейтинг':rankPeriod==='all'?'Общий счёт за сезон':'Лучший спуск за неделю')+(result.me?' · твоё место #'+result.me.rank:'');
+      if(rankPeriod==='all'){
+        const mine=result.me;
+        body.append(stat(mine?.giftIssued?'Подарок выдан':mine?.giftReady?'Подарок заработан':'Мои мандарины к подарку',(mine?.giftFruit||0)+' / '+MountainSaves.giftGoal));
+        const info=document.createElement('p');
+        info.textContent='Один подарок за сезон. После учебки каждый собранный на основной трассе мандарин засчитывается сам и добавляет один из собранных на учебке в этом заезде. Тратить мандарины в магазине можно в любой момент.';
+        body.append(info);
+      }
       let place=0,last=-1;
-      result.rows.forEach((r,i)=>{if(r.score!==last)place=i+1;last=r.score;body.append(stat((r.rank||place)+'. '+r.name+' · '+(names[r.hero]||'')+' · '+r.dist+' м',r.score+' очк.'));});
+      result.rows.forEach((r,i)=>{if(r.score!==last)place=i+1;last=r.score;
+        const detail=rankPeriod==='all'?' · 🍊 '+(r.collected||0)+' собрано':' · '+(names[r.hero]||'')+' · '+r.dist+' м';
+        body.append(stat((r.rank||place)+'. '+r.name+detail,r.score+' очк.'));});
       if(!result.rows.length)body.append('Заездов пока нет.');
     }catch{hint.textContent='Рейтинг сейчас недоступен.';}
   }
@@ -398,7 +427,7 @@
     setText('panelTitle',panels[next]);const d=profile.data;
     if(next==='top'){showTop(body);}
     else if(next==='shop')MountainEquipment.render(body,profile,btn,shopItem,id=>{shopItem=id;switchPanel('shop');});
-    else if(next==='bonuses')MountainEquipment.bonuses(body,profile,btn,start,()=>switchPanel('bonuses'));
+    else if(next==='bonuses')MountainEquipment.bonuses(body,profile,btn,start);
     else if(next==='settings'){
       body.append(graphicsControl());
       body.append(slider('Чувствительность',d.sens,1,10,v=>profile.change(['sens'],p=>p.sens=v)));
@@ -411,7 +440,7 @@
       const guide=document.createElement('details'),heading=document.createElement('summary'),controls=document.createElement('p'),scoring=document.createElement('p');
       heading.textContent='Как играть и получать очки';
       controls.textContent='Веди пальцем влево и вправо, чтобы рулить. Герой разгоняется сам. На трамплине или у кромки Free Ride герой отрывается от снега сам. Тапни в воздухе, чтобы сделать трюк. Пока рулишь, можно тапнуть вторым пальцем. У пострадавшего тап помогает остановиться и вызвать патруль.';
-      scoring.textContent='В общий рейтинг идёт лучший спуск со старта до падения. Метр даёт 1 очко, мандарин — 3, чистый проезд ворот — 8, кольцо — 14. Оставляй людям место для манёвра. Первое применение каждого правила FIS за спуск приносит 25 очков. После двух трюков поймай перо на высокой линии сноупарка. Перья можно тратить на снаряжение и бонусные спуски.';
+      scoring.textContent='Очки спусков с общего старта до падения складываются за сезон. Метр даёт 1 очко, мандарин — 3, ворота — 8, кольцо — 14. Первое применение каждого правила FIS за спуск приносит 25 очков. Поймай золотое перо после двух трюков в сноупарке. Один бонусный спуск стоит 10 перьев.';
       guide.append(heading,controls,scoring);body.append(guide);
       if(profile.cloudError)body.append(profile.cloudError);
     }else if(next==='catalog'){showCatalog(body);}
@@ -435,7 +464,7 @@
         body.append(row,stat(got.length===word.length?'Слово собрано':open?'Буквы на склоне':'После предыдущего слова',got.length+' / '+word.length));
         if(got.length){const last=got[got.length-1];body.append('Последняя буква '+last.ch+' · '+last.date+' · '+last.dist+' м');}
       }
-      for(const [t,v] of [['Золотое перо · сноупарк',d.meet.prizeFeather?'Поймано':'Два трюка на высокой линии'],['Встречи с йети',d.meet.yeti],['Перья за все заезды',d.meet.feathers],['Доступно перьев',MountainSaves.featherBalance(d)],['Подарки',d.meet.gifts],['Аптечки',d.meet.aidKits],['Лучший этап',d.meet.bestStage?d.meet.bestStage+' · '+stages[(d.meet.bestStage-1)%stages.length]:'—'],['Рекорд очков',d.best]])body.append(stat(t,v||0));
+      for(const [t,v] of [['Золотое перо · сноупарк',d.meet.prizeFeather?'Поймано':'Два трюка на высокой линии'],['Встречи с йети',d.meet.yeti],['Перья за все заезды',d.meet.feathers],['Доступно перьев',profile.availableFeathers()],['Подарки',d.meet.gifts],['Аптечки',d.meet.aidKits],['Лучший этап',d.meet.bestStage?d.meet.bestStage+' · '+stages[(d.meet.bestStage-1)%stages.length]:'—'],['Рекорд очков',d.best]])body.append(stat(t,v||0));
       if(d.meet.goldenOwl)body.append(stat('Золотая сова · архив','✓'));
     }
   }
