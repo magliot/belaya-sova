@@ -96,7 +96,11 @@ async function main(){
       ['#tgWebAppStartParam=unitytest_20g','unity-test','test'],['unity-slope/?v=2026-11-20d','unity-test','test']]){
       await page.goto(new URL(link,root).href,{waitUntil:'commit'});
       await page.waitForURL(u=>u.pathname===root.pathname+entry+'/',{timeout:60000});
-      await page.locator('#play').waitFor({timeout:180000});
+      try{await page.locator('#play').waitFor({timeout:180000});}
+      catch(error){
+        console.error('Menu did not open',entry,await page.locator('#loadText').textContent(),errors);
+        throw error;
+      }
       assert.equal(await page.evaluate(()=>window.mountainRelease.channel),channel);
       await page.locator('#play').tap();
       await page.waitForFunction(()=>parseInt(document.getElementById('metres').textContent,10)>=6,null,{timeout:60000});
