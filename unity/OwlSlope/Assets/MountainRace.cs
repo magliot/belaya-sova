@@ -19,6 +19,7 @@ public partial class MountainRace : MonoBehaviour {
             feathers,encounters,letters,lettersTotal,speed,multiplier=1,eventId,grinds,horns,aidKits;
         public float metres,elapsed,engineNear,enginePan,boulderNear,blizzard,edge,boostSeconds,magnetSeconds;
         public int letterSide,bonusLocation,crevasseCoins,trainingFruit,courseFruit;
+        public int[] wordFinishMetres;
         public int stageLength=RaceWorld.StageLength,tubingEnd=BonusDistanceLimit(false),sledEnd=BonusDistanceLimit(true);
         public bool boulderChasing;
         public float boulderLine;
@@ -69,7 +70,7 @@ public partial class MountainRace : MonoBehaviour {
     float BonusSpeed(float elapsed)=>BonusLaunch+BonusGain*Mathf.Clamp01(elapsed/BonusSeconds);
     bool Review=>Status.mode=="review";
     int Mult=>Mathf.Min(10,1+Status.combo/5);
-    float FallTime=>1.70f-(OrangeHelmet?.15f*(1+HeadTuning):0);
+    const float FallTime=1.70f;
     static readonly string[] Words={"EMCO","СОВА","ШАХТЕРСК"};
 #if UNITY_WEBGL && !UNITY_EDITOR
     [System.Runtime.InteropServices.DllImport("__Internal")]
@@ -98,7 +99,7 @@ public partial class MountainRace : MonoBehaviour {
     public void Menu(){
         ShowFisWalker(false);
         dragging=false;reviewRate=0;airborne=false;settings.inspect="";ResetFreeRideInput();
-        Status=new State{hero=Status.hero,phase="menu"};
+        Status=new State{hero=Status.hero,phase="menu",wordFinishMetres=WordFinishMetres()};
         if(!World)return;
         lane=angle=fall=0;World.Configure(1911,"normal");World.Refresh(0,0);
         PrepareActors();RenderRace(0,true);Publish();

@@ -23,7 +23,8 @@
   let player,ready=false,snapshot=null,panel='',run=null,finger=null,noticeTimer,rankPeriod='all',topRequest=0,requestPause=false;
   const actions={stop:'остановиться у края',patrol:'вызвать патруль',witness:'назваться свидетелем',walk:'идти по обочине',look:'осмотреть склон',join:'вернуться на трассу'};
   let catalogData,modelIndex=-1,group='all',menuFinger=null,tapFinger=null;
-  let pendingStart=null,soundFailed=false,shopItem='';
+  let pendingStart=null,soundFailed=false,shopItem='',giftOffline=false;
+  const numberFormat=new Intl.NumberFormat('ru-RU');
   function sound(method,value){
     if(soundFailed)return;
     try{window.MountainAudio?.[method](value);}
@@ -51,11 +52,26 @@
   }
   function updateMenu(){
     const d=profile.data;setText('best',d.best);setText('bank',d.coins);
+    updateGiftCrate();
     setText('ruleCount',d.fis.length+'/10');
     for(const button of document.querySelectorAll('[data-hero]')){
       button.setAttribute('aria-pressed',button.dataset.hero===d.hero);
       button.querySelector('small').textContent=MountainEquipment.label(d,button.dataset.hero);
     }
+  }
+  function updateGiftCrate(){
+    const d=profile.data,goal=MountainSaves.giftGoal,crate=$('giftCrate');
+    const browserGuest=release.channel==='production'&&!app;
+    const usesServer=release.channel==='production'||!!release.previewBoard;
+    const credit=browserGuest?0:usesServer?d.confirmedGift:d.seasonGift;
+    const value=credit===null?null:Math.min(credit,goal);
+    const title=browserGuest?'Подарки в Telegram':d.giftIssued?'Подарок выдан':value===goal?'Подарок заработан':value===null&&giftOffline?'Ожидает связи':'К подарку';
+    const frame=value===goal?10:value>0?1+Math.floor(value*9/goal):0;
+    crate.style.setProperty('--crate-position',(frame*10)+'%');
+    crate.setAttribute('aria-valuemax',goal);
+    if(value===null)crate.removeAttribute('aria-valuenow');else crate.setAttribute('aria-valuenow',value);
+    const amount=(value===null?'—':numberFormat.format(value))+' / '+numberFormat.format(goal);
+    crate.setAttribute('aria-valuetext',title+' · '+amount);setText('crateTitle',title);setText('crateCount',amount);
   }
   function backUI(){
     if(!app?.isVersionAtLeast?.('6.1'))return;
@@ -71,7 +87,7 @@
     $('multiplier').hidden=!bonus||!(s.multiplier>1);if(bonus&&s.multiplier>1)setText('multiplier','×'+s.multiplier);
     const action=actions[s.fisAction]||'';
     const stage=bonus?modes[mode]+' · '+Math.max(0,Math.ceil(75-s.elapsed))+' с':
-      (metres>=lapLength()?'Круг '+(1+Math.floor(metres/lapLength()))+' · ':'')+(1+s.stage%stages.length)+' · '+stages[s.stage%stages.length];
+      'Круг '+(1+Math.floor(metres/lapLength()))+' · '+stages[s.stage%stages.length];
     setText('stage',stage);
     let status='';
     if(mode==='sled')status='Снеговики '+(s.snowmen||0)+' · подарки '+(s.gifts||0);
@@ -367,8 +383,9 @@
     try{
       await ranking.flush();
       const list=await ranking.top('all');
+      giftOffline=false;updateGiftCrate();
       setText('menuRank',list.me?'#'+list.me.rank:'');
-    }catch{setText('menuRank','');}
+    }catch{giftOffline=true;updateGiftCrate();setText('menuRank','');}
   }
   async function showTop(body){
     const request=++topRequest;const buttons=document.createElement('div');buttons.className='row';
@@ -461,13 +478,27 @@
         text.textContent=ruleText[i]+' В игре — '+ruleHow[i]+'.';details.append(summary,text);body.append(details);
       });
     }else if(next==='collection'){
+      const info=document.createElement('p');
+      info.textContent='Круг длится '+numberFormat.format(lapLength()/1000)+' км. После Free Ride снова начинается учебный склон. Можно ехать сколько угодно кругов до падения без каски.';
+      const guide=document.createElement('p');
+      guide.textContent='Метки ниже показывают, где можно закончить каждое слово за один спуск с пустой коллекцией. Если пропустишь букву, она появится снова примерно через 1 км. Найденные буквы сохраняются между заездами.';
+      body.append(info,guide);
       for(const [i,word] of MountainSaves.words.entries()){
         const got=d.coll.filter(c=>c.w===i),open=i===0||d.coll.filter(c=>c.w===i-1).length>=MountainSaves.words[i-1].length;
-        const row=document.createElement('div');row.className='letter-row';
+        const row=document.createElement('div');row.className='letter-row';row.setAttribute('aria-label',word);
         [...word].forEach((letter,n)=>{const mark=document.createElement('abbr'),entry=got.find(v=>v.i===n);
-          mark.textContent=open||entry?letter:'?';if(entry){mark.className='found';mark.title=entry.date+' · '+entry.dist+' м';}row.append(mark);});
-        body.append(row,stat(got.length===word.length?'Слово собрано':open?'Буквы на склоне':'После предыдущего слова',got.length+' / '+word.length));
-        if(got.length){const last=got[got.length-1];body.append('Последняя буква '+last.ch+' · '+last.date+' · '+last.dist+' м');}
+          mark.textContent=letter;if(entry){mark.className='found';mark.title=entry.date+' · '+entry.dist+' м';}row.append(mark);});
+        body.append(row,stat(got.length===word.length?'Слово собрано':open?'Буквы на склоне':'После слова «'+MountainSaves.words[i-1]+'»',got.length+' / '+word.length));
+        const end=snapshot.wordFinishMetres?.[i];
+        if(end){
+          const route=document.createElement('p');route.className='word-route';
+          route.textContent='Круг '+(1+Math.floor(end/lapLength()))+' · около '+numberFormat.format(end/1000)+' км · '+stages[Math.floor(end/snapshot.stageLength)%stages.length];
+          body.append(route);
+        }
+        if(got.length){
+          const last=got[got.length-1];
+          body.append('Последняя буква '+last.ch+' · '+last.date+' · круг '+(1+Math.floor(last.dist/lapLength()))+' · '+numberFormat.format(last.dist)+' м');
+        }
       }
       for(const [t,v] of [['Золотое перо · сноупарк',d.meet.prizeFeather?'Поймано':'Два трюка на высокой линии'],['Встречи с йети',d.meet.yeti],['Перья за все заезды',d.meet.feathers],['Доступно перьев',profile.availableFeathers()],['Подарки',d.meet.gifts],['Аптечки',d.meet.aidKits],['Лучший этап',d.meet.bestStage?d.meet.bestStage+' · '+stages[(d.meet.bestStage-1)%stages.length]:'—'],['Рекорд очков',d.best]])body.append(stat(t,v||0));
       if(d.meet.goldenOwl)body.append(stat('Золотая сова · архив','✓'));

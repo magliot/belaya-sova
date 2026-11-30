@@ -67,6 +67,14 @@ async function main(){
   assert.equal(calls.length,3);
   const candidate=create({storage:driver,app,channel:'progression'});await candidate.load();
   assert.equal(candidate.data.best,0);assert.equal(candidate.data.coins,0);
+  const giftProfile=create({storage:driver,app:telegram(543,{}),channel:'production'});await giftProfile.load();
+  assert.equal(giftProfile.data.confirmedGift,null);
+  giftProfile.confirmSeasonTotals({giftFruit:37,verifiedFeathers:3});
+  giftProfile.finish('offline-score',{...run,metres:5001,coins:60,courseFruit:40,trainingFruit:20});
+  assert.equal(giftProfile.data.seasonGift,60);assert.equal(giftProfile.data.confirmedGift,37);
+  assert(giftProfile.buy('helmets'));assert.equal(giftProfile.data.coins,10);assert.equal(giftProfile.data.confirmedGift,37);
+  giftProfile.confirmSeasonTotals({giftFruit:10030,giftIssued:true});giftProfile.confirmSeasonTotals({giftFruit:37,giftIssued:false});
+  assert.equal(giftProfile.data.confirmedGift,10030);assert(giftProfile.data.giftIssued);
   candidate.unlock({fis:[9],fisContexts:[9001,9001,9072]});assert.deepEqual(candidate.data.fisContexts,[9001,9072]);
   candidate.finish('device.quit0001',{...run,rankedResult:false});assert.equal(candidate.data.best,0);assert.equal(candidate.rows.length,0);
   candidate.finish('device.new0002',run);assert.equal(candidate.data.best,1400);assert.equal(candidate.rows.length,1);

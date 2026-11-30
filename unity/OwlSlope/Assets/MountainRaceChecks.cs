@@ -383,6 +383,25 @@ public partial class MountainRace {
         return mode+" "+hero+" kicker "+ramp.distance.ToString("F1")+" m, 4 airborne fruit, apex "+peak.ToString("F2")+
             " m"+(mode=="tubing"?", max handle gap "+gripError.ToString("F3")+" m":"");
     }
+    void VerifyWordRoute(){
+        Menu();
+        var guide=Status.wordFinishMetres;
+        StartRace("{\"mode\":\"normal\",\"seed\":1911}");
+        float distance=0;
+        for(int word=0;word<Words.Length;word++){
+            for(int i=0;i<Words[word].Length;i++){
+                distance=NextLetterMetre(distance,word,i);
+                Checkpoint(distance,0);
+                var item=World.Items.Find(o=>o.kind=="letter"&&!o.consumed);
+                Check(item!=null&&item.distance==distance&&item.character==Words[word][i].ToString(),"scheduled letter "+word+"/"+i);
+                CheckItems(distance-.1f,0);
+                Check(item.consumed,"visible letter missed on its line");
+            }
+            Check(guide[word]==distance&&distance<RaceWorld.LapLength,"word completion guide");
+        }
+        Check(Status.lettersTotal==16,"all three words in one lap");
+        Debug.Log("COLLECTION PASS seed 1911, word ends at "+string.Join(", ",guide)+" m");
+    }
     string VerifyGroundPickups(){
         var measured=new List<string>();
         foreach(string hero in new[]{"owl","bear"}){
@@ -456,7 +475,7 @@ public partial class MountainRace {
             Checkpoint(skier.distance,skier.lane);Advance(1f/60);for(int i=0;i<17;i++)Advance(.1f);
             Check(Status.phase=="over","unprotected collision did not end the ride");
             report.Add("training pickup + protected and unprotected NPC collisions");
-            report.Add(VerifyGroundPickups());
+            VerifyWordRoute();report.Add(VerifyGroundPickups());
             report.Add(VerifyBodyContacts());
             report.Add(VerifyCourseMarkers());
             report.Add(VerifyFisSituations());

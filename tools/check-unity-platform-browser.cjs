@@ -5,7 +5,7 @@ const {chromium}=require(process.env.DANCE_BROWSER_MODULE||'playwright');
 const docs=path.resolve('docs'),template=path.resolve('unity/OwlSlope/Assets/WebGLTemplates/MountainRace');
 const mimes={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css','.woff2':'font/woff2','.wasm':'application/wasm','.mp3':'audio/mpeg','.webp':'image/webp','.jpg':'image/jpeg'};
 const goldenSource=fs.readFileSync('tools/check-golden-run.cjs','utf8').match(/const probe=`([\s\S]*?)`;\r?\nasync function run/)[1];
-const courseFixture={stageLength:4000,tubingEnd:2608,sledEnd:2974};
+const courseFixture={stageLength:4000,tubingEnd:2608,sledEnd:2974,wordFinishMetres:[6000,9200,15600]};
 const mockLoader=`window.createUnityInstance=async(canvas,config,progress)=>{
   progress(1);let s={phase:'menu',mode:'normal',hero:'bear',metres:0,stage:0,...${JSON.stringify(courseFixture)},score:0,coins:0,helmets:0,seed:0};
   const emit=()=>window.onMountainState({...s});emit();
@@ -102,7 +102,7 @@ async function main(){
       await hud({score:56,scoreDistance:45,riderScreenX:.52,riderScreenY:.61});
       assert.equal(await p.locator('#rewardFloats b').last().innerText(),'+8');
       await hud({boost:true,boostSeconds:3.4});
-      assert.equal(await p.locator('#stage').innerText(),'2 · Лесная тропа');
+      assert.equal(await p.locator('#stage').innerText(),'Круг 1 · Лесная тропа');
       assert.equal(await p.locator('#metres').innerText(),'4020 м');assert.equal(await p.locator('#pace').innerText(),'57 км/ч');
       assert(await p.locator('#multiplier').isHidden());assert.equal(await p.locator('#score').innerText(),'123456');
       assert.equal(await p.locator('#coins').innerText(),'12');assert.match(await p.locator('#helmets').getAttribute('aria-label'),/1/);
@@ -154,7 +154,9 @@ async function main(){
     await p.locator('[data-product="supplies"]').click();
     assert.match(await p.locator('#panelBody').innerText(),/Магнит/);
     assert.match(await p.locator('#panelBody').innerText(),/Каска на старт/);await back();
-    await menu('collection');assert.equal(await p.locator('.letter-row').count(),3);await back();
+    await menu('collection');assert.equal(await p.locator('.letter-row').count(),3);
+    assert.deepEqual(await p.locator('.word-route').allInnerTexts(),['Круг 1 · около 6 км · Лесная тропа','Круг 1 · около 9,2 км · Бугры','Круг 1 · около 15,6 км · Сноупарк']);
+    await back();
     await menu('rules');
     if(await p.evaluate(()=>!!window.MountainEquipment)){
       assert.equal(await p.locator('#panelBody>details,#panelBody>.stat').count(),10);

@@ -7,12 +7,24 @@ public partial class MountainRace {
         item.Consume();Status.feather=true;Status.feathers++;bonusPoints+=300*Mult;
         Notice("Золотое перо +1","feather");
     }
+    static float NextLetterMetre(float previous,int word,int index){
+        return Mathf.Max(1500+index*1500+word*500,previous+800);
+    }
+    static int[] WordFinishMetres(){
+        var ends=new int[Words.Length];
+        float metre=0;
+        for(int w=0;w<Words.Length;w++){
+            for(int i=0;i<Words[w].Length;i++)metre=NextLetterMetre(metre,w,i);
+            ends[w]=Mathf.RoundToInt(metre);
+        }
+        return ends;
+    }
     void ScheduleLetter(float d,bool missed){
         if(CourseMode!="normal")return;
         int i=Status.lettersTotal;
         for(int word=0;word<Words.Length;word++){
             if(i<Words[word].Length){
-                float when=missed?d+1000:Mathf.Max(1500+i*1500+word*500,d==0?0:d+800);
+                float when=missed?d+1000:NextLetterMetre(d,word,i);
                 World.SetLetter(when,Words[word][i].ToString());return;
             }
             i-=Words[word].Length;

@@ -105,6 +105,7 @@ async function main(){
       if(id==='pinkGoggles'||id==='orangeHelmet'){
         const owl=id==='pinkGoggles';
         assert.match(await page.locator('.product h3').innerText(),owl?/Розовая каска Совы/:/Оранжевая каска/);
+        assert.match(await page.locator('.product').innerText(),/25 см[\s\S]*20 см к радиусу сбора за уровень/);
         async function finishCount(clip){
           const src=(await page.screenshot({clip})).toString('base64');
           return page.evaluate(async src=>{
@@ -152,7 +153,10 @@ async function main(){
     for(const mode of ['tubing','sled']){
       await page.locator('#panelBody [data-mode="'+mode+'"]').tap();await phase('play');
       assert.equal(await page.evaluate(()=>rider.mode),mode);
-      await tap('pause');await tap('exitPaused');await phase('menu');
+      await tap('pause');await tap('exitPaused');
+      await page.waitForFunction(()=>['menu','over','finish'].includes(rider.phase));
+      if(await page.locator('#exitResult').isVisible())await tap('exitResult');
+      await phase('menu');
       await page.locator('[data-panel="bonuses"]').tap();
     }
     assert.equal(await page.evaluate(()=>MountainSaves.featherBalance(JSON.parse(localStorage.getItem('bsova_unity_test_v2')).data)),0);

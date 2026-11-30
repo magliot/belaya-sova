@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#183c56">
   <title>Белая Сова · Спуск</title>
   <link rel="icon" type="image/jpeg" href="art/av_owl.jpg">
-  <link rel="stylesheet" href="race.css?v=81e770fe28c0">
+  <link rel="stylesheet" href="race.css?v=06eb9962d4e8">
   <script defer src="vendor/telegram-web-app.js?v=e999954b603b"></script>
-  <script defer src="release.js?v=3296100ede46"></script><script defer src="save.js?v=f33c5ce3d9f9"></script><script defer src="equipment.js?v=1f0e5abacfea"></script>
-  <script defer src="mountain-downloads.js?v=cf9286e1c47c"></script><script defer src="race.js?v=84ad75e8d4a6"></script>
+  <script defer src="release.js?v=3296100ede46"></script><script defer src="save.js?v=afb7519fa543"></script><script defer src="equipment.js?v=35351a2f1975"></script>
+  <script defer src="mountain-downloads.js?v=cf9286e1c47c"></script><script defer src="race.js?v=6bcaed83d829"></script>
   <script async src="mountain-audio.js?v=4a1e7fcd87e4"></script>
   <!-- test-build --><script async src="mountain-metrics.js?v=2c1afe0401dc"></script><!-- /test-build -->
 </head>
@@ -20,6 +20,10 @@
       <button class="record-pill" data-panel="top" aria-label="Рейтинг и личный рекорд"><span aria-hidden="true">🏆</span><strong id="best">0</strong><small id="menuRank"></small></button>
       <span class="wallet-pill" aria-label="Мандарины в кошельке"><span aria-hidden="true">🍊</span><strong id="bank">0</strong></span>
       <button class="settings-key" data-panel="settings" aria-label="Настройки">⚙</button>
+      <div id="giftCrate" role="progressbar" aria-label="Мандарины к сезонному подарку" aria-valuemin="0">
+        <span class="crate-art" aria-hidden="true"></span>
+        <span class="crate-caption"><small id="crateTitle">К подарку</small><b id="crateCount">…</b></span>
+      </div>
     </header>
     <section id="loading" class="sheet" aria-live="polite">
       <h2>Готовим склон</h2><p id="loadText">Открываем игру…</p>
@@ -103,9 +107,9 @@
     clearTimeout(shellTimer);
     if(!window.MountainShell){delayedPage();return;}
     MountainShell.boot({
-      loader:'Build/23dc53b378fee5857e03b36f47dcf8b0.loader.js', data:'Build/47b8f0d8ecb5a82083c81f5430038205.data.unityweb',
-      framework:'Build/5f9b01960f007120246e033e3b8b97ba.framework.js.unityweb', code:'Build/46da56c9884163b20c2e62d0c1b805c3.wasm.unityweb',
-      sizes:{/* player bytes */data:17159976,code:6230075,framework:71713}
+      loader:'Build/32bc3bfeabbca4ff9662a6c7c9b08871.loader.js', data:'Build/0e8cfd4ad7a58eda07987965d4620746.data.unityweb',
+      framework:'Build/75fd33702d5aece7e8bf825ef695bf8f.framework.js.unityweb', code:'Build/41de69824c389fdf46c1c93403ca38c6.wasm.unityweb',
+      sizes:{/* player bytes */data:17160964,code:6227801,framework:71612}
     });
   });
 </script></body></html>

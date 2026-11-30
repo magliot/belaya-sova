@@ -10,10 +10,9 @@ public partial class MountainRace {
     float KitAcceleration(float stock)=>Fireboard?stock+8+2*KitTuning:CarveSkis?stock*.575f:stock;
     int KitTuning=>Mathf.Clamp(settings.tuning,0,2);
     int HeadTuning=>Mathf.Clamp(settings.headTuning,0,2);
-    bool OrangeHelmet=>!BonusMode&&Hero=="bear"&&settings.headgear=="orangeHelmet";
-    // Existing purchases and tuning use the original saved item ID.
-    bool PinkHelmet=>!BonusMode&&Hero=="owl"&&settings.headgear=="pinkGoggles";
-    float GroundFruitRadius=>1.1f+(PinkHelmet?.25f+.20f*HeadTuning:0);
+    // Keep the original item IDs so purchased helmets retain their tuning.
+    bool EquippedFruitHelmet=>Hero=="bear"?settings.headgear=="orangeHelmet":settings.headgear=="pinkGoggles";
+    float GroundFruitRadius=>1.1f+(!BonusMode&&EquippedFruitHelmet?.25f+.20f*HeadTuning:0);
     int MainUpgrade(int level)=>CourseMode=="normal"?Mathf.Clamp(level,0,5):0;
 
     public void PreviewGear(string json){
@@ -30,7 +29,7 @@ public partial class MountainRace {
 
     void PaintHeadwear(Transform model){
         if(!model)return;
-        bool colored=Hero=="owl"?settings.headgear=="pinkGoggles":settings.headgear=="orangeHelmet";
+        bool colored=EquippedFruitHelmet;
         foreach(var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
             var paint=skin.sharedMaterial;
             if(!paint||!paint.name.StartsWith("tripo_material")||!paint.mainTexture)continue;
@@ -117,7 +116,16 @@ public partial class MountainRace {
                 Check(false,"missing head mesh "+body.name);
             }
             PreviewGear(json);CheckBody(menuModel);StartRace(json);CheckBody(rideModel);
-            Check(hero=="bear"?Mathf.Abs(FallTime-1.25f)<.001f:Mathf.Abs(GroundFruitRadius-1.75f)<.001f,"headgear boost");
+            foreach(int level in new[]{-1,0,1,2}){
+                settings.headgear=level<0?"standard":spec.headgear;settings.headTuning=Mathf.Max(0,level);
+                float reach=level<0?1.10f:1.35f+.20f*level;
+                Checkpoint(12,0);
+                var inside=World.Add("coin",12,reach-.02f,1,.6f);
+                var outside=World.Add("coin",12,reach+.02f,1,.6f);
+                CheckItems(11.9f,0);
+                Check(inside.consumed&&!outside.consumed,hero+" ground pickup reach "+reach);
+                outside.Consume();
+            }
         }
         float[] trainingHelmets={284.25f,1784.25f,3659.25f};
         for(int stock=0;stock<=1;stock++){
