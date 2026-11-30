@@ -23,7 +23,7 @@ async function ride(browser,hero,stock){
   try{
     const page=await ctx.newPage();
     await page.addInitScript(({stock,hero})=>{
-      localStorage.setItem('bsova_unity_test_v1',JSON.stringify({schema:1,uid:0,updated:1,data:{hero,helmets:stock}}));
+      localStorage.setItem('bsova_unity_test_v2',JSON.stringify({schema:2,uid:0,updated:1,data:{hero,helmets:stock}}));
       let listener;window.pickups=[];
       window.helmetPaints=0;
       document.addEventListener('DOMContentLoaded',()=>{

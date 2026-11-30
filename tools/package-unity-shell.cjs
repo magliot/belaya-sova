@@ -42,6 +42,9 @@ const html = source.replace(/((?:src|href)=["'])([\w./-]+\.(?:js|css))(?:\?v=[\d
 if (!html.includes('<head>') || !/src="release\.js\?v=[\da-f]+"/.test(html))
   throw new Error('Unexpected Unity template: no head or release configuration');
 const production = html.replace('<head>', '<head>\n  <base href="../unity-test/">')
+  .replace(/^[ \t]*<!-- test-build -->[\s\S]*?<!-- \/test-build -->[ \t]*\r?\n/gm, '')
   .replace(/src="release\.js\?v=[\da-f]+"/, 'src="../unity/' + version('release.js', live) + '"');
+if (/id="review"|src="mountain-metrics\.js/.test(production))
+  throw new Error('Test controls found in the public Unity page');
 fs.writeFileSync(testIndex, html);
 if (!preview) fs.writeFileSync(path.join(live, 'index.html'), production);

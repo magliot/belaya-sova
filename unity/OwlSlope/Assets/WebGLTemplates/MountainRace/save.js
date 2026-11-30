@@ -1,4 +1,4 @@
-/* Save schema shared with the Three.js release. Legacy local and cloud records are read-only. */
+/* The launch profile has its own local and Telegram CloudStorage keys. */
 (function(root) {
   'use strict';
   const defaults={best:0,coins:0,hero:'owl',muted:false,mag:0,boost:0,helmets:0,sens:4,coll:[],fis:[],
@@ -14,7 +14,7 @@
     return result;
   }
   const ranked=s=>s.mode==='normal'&&s.phase==='over'&&s.rankedResult===true;
-  const season='2026-11-30',giftGoal=10000;
+  const season='2026-11-30-release',profileVersion=2,giftGoal=10000;
   const giftCredit=s=>ranked(s)&&s.metres>=4000?count(s.courseFruit)+Math.min(count(s.trainingFruit),count(s.courseFruit)):0;
   const missions=[
     ['gates','Ворота','gates',[12,25,40,60]],['combo','Ворота подряд','maxCombo',[6,12,20,30]],
@@ -29,7 +29,7 @@
   defaults.gear={owl:'standard',bear:'standard'};
   defaults.headgear={owl:'standard',bear:'standard'};
   defaults.ownedGear=[];defaults.tuning={fireboard:0,carveSkis:0,orangeHelmet:0,pinkGoggles:0};
-  defaults.payments={};defaults.ticketUses={};defaults.confirmedUses=0;defaults.legacyFeathers=0;defaults.season=season;
+  defaults.payments={};defaults.ticketUses={};defaults.confirmedUses=0;defaults.season=season;
   defaults.seasonScore=0;defaults.seasonCollected=0;defaults.seasonGift=0;defaults.verifiedFeathers=0;
   const clone=v=>JSON.parse(JSON.stringify(v));
   const count=v=>Number.isFinite(v)?Math.max(0,Math.floor(v)):0;
@@ -57,12 +57,8 @@
     if(obj(raw.vol))for(const k of Object.keys(d.vol))if(Number.isFinite(raw.vol[k]))d.vol[k]=Math.min(10,count(raw.vol[k]));
     if(obj(raw.meet))d.meet={...d.meet,...raw.meet};
     d.meet.feathers=count(d.meet.feathers);
-    d.legacyFeathers=raw.season===season?count(raw.legacyFeathers):d.meet.feathers;
     d.confirmedUses=count(raw.confirmedUses);
-    for(const id of [...d.ownedGear,'tubing','sled']){
-      const currency=raw.payments?.[id];
-      if(currency==='feathers'||currency==='coins'&&isBonus(id))d.payments[id]=currency;
-    }
+    for(const id of d.ownedGear)if(raw.payments?.[id]==='feathers')d.payments[id]='feathers';
     for(const [device,uses] of Object.entries(raw.ticketUses||{}))
       if(/^[a-f0-9]{16}$/.test(device)&&Number.isSafeInteger(uses)&&uses>0)d.ticketUses[device]=uses;
     if(Array.isArray(raw.fis))d.fis=[...new Set(raw.fis.filter(n=>Number.isInteger(n)&&n>=1&&n<=10))];
@@ -72,14 +68,6 @@
     if(Array.isArray(raw.coll))d.coll=raw.coll.filter(v=>obj(v)&&Number.isInteger(v.w)&&words[v.w]&&Number.isInteger(v.i)&&words[v.w][v.i]);
     if(Array.isArray(raw.missions))d.missions=raw.missions.filter(m=>obj(m)&&missions.some(([id])=>id===m.id)&&m.n>0&&Number.isFinite(m.reward)).slice(0,3);
     return d;
-  }
-  // Legacy precedence matches cloud restore in docs/index.html, including an older record's unlocks.
-  function legacyMerge(local,cloud,uid){
-    if(!uid||!cloud||cloud.uid!==uid)return clean(local);
-    const preferred=count(cloud.best)>=count(local.best)?{...local,...cloud}:local;
-    const out=clean(preferred);
-    for(const k of ['goldenOwl','prizeFeather'])if(local.meet?.[k]||cloud.meet?.[k])out.meet[k]=true;
-    return out;
   }
   function completeMissions(d){
     d.missions=d.missions||[];
@@ -91,19 +79,16 @@
   }
   function owner(app){const id=app?.initDataUnsafe?.user?.id;return app?.initData&&Number.isSafeInteger(id)&&id>0?id:0;}
   function create({storage,app,channel='test',now=Date.now,onChange=()=>{},cloudWait=3000}){
-    const uid=owner(app),scope=uid?'tg'+uid+'_':'',legacy='bsova_'+scope;
-    const preview=channel==='progression';
-    const cloudKey='unity_'+(preview?'progression':channel==='production'?'release':'test')+'_v1';
+    const uid=owner(app),scope=uid?'tg'+uid+'_':'';
+    const cloudKey='unity_'+(channel==='progression'?'progression':channel==='production'?'release':'test')+'_v'+profileVersion;
     const key='bsova_'+scope+cloudKey, cloud=uid&&app?.isVersionAtLeast?.('6.9')?app.CloudStorage:null;
     const get=k=>{try{return parse(storage?.getItem(k));}catch{return null;}};
     const put=(k,v)=>{try{storage?.setItem(k,JSON.stringify(v));}catch{}};
-    const legacyLocal={};
-    if(!preview)for(const k of Object.keys(defaults)){const v=get(legacy+k);if(v!==null)legacyLocal[k]=v;}
-    const valid=v=>obj(v)&&v.schema===1&&v.uid===uid&&obj(v.data);
+    const valid=v=>obj(v)&&v.schema===profileVersion&&v.uid===uid&&obj(v.data);
     const cached=get(key),queueKey=key+'_scores_'+season,storedScores=get(queueKey);
     let pendingScores=Array.isArray(storedScores)?storedScores:[];
     let record=valid(cached)?{...cached,data:clean(cached.data)}:
-      {schema:1,uid,updated:0,lastRun:'',rows:[],data:clean(legacyLocal)};
+      {schema:profileVersion,uid,updated:0,lastRun:'',rows:[],data:clean()};
     const initial=clone(record.data);
     if(cached?.data?.season!==season||!Array.isArray(record.rows))record.rows=[];
     let device=get(key+'_ticket_device'),pendingPass=get(key+'_pass');
@@ -130,7 +115,7 @@
     function notify(){onChange(record.data);}
     function availableFeathers(){
       const d=record.data;
-      return featherBalance(d,channel==='production'&&uid?d.legacyFeathers+d.verifiedFeathers:d.meet.feathers);
+      return featherBalance(d,channel==='production'&&uid?d.verifiedFeathers:d.meet.feathers);
     }
     function commit(keys,gearHero=record.data.hero){
       changed=true;for(const k of keys)edited.add(k);
@@ -138,10 +123,10 @@
       record.updated=Math.max(now(),record.updated+1);put(key,record);queued=true;sendCloud();notify();
     }
     function mergeCloud(values){
-      const old=parse(values?.save),remote=parse(values?.[cloudKey]),localSnapshot=valid(cached)?cached:null;
+      const remote=parse(values?.[cloudKey]),localSnapshot=valid(cached)?cached:null;
       let previous=localSnapshot||null;
       if(valid(remote)&&(!previous||remote.updated>previous.updated))previous=remote;
-      const migrated=legacyMerge(legacyLocal,preview?null:old,uid), merged=previous?clean(previous.data):migrated;
+      const merged=clean(previous?.data);
       if(localSnapshot&&valid(remote)){
         const other=clean((previous===remote?localSnapshot:remote).data);
         for(const [kit,[hero,slot]] of Object.entries(items)){
@@ -152,15 +137,13 @@
           }
           merged.tuning[kit]=Math.max(merged.tuning[kit],other.tuning[kit]);
         }
-        for(const bonus of ['sled','tubing'])if(other.payments[bonus]==='feathers')merged.payments[bonus]='feathers';
         for(const [id,n] of Object.entries(other.ticketUses))merged.ticketUses[id]=Math.max(merged.ticketUses[id]||0,n);
         merged.confirmedUses=Math.max(merged.confirmedUses,other.confirmedUses);
-        merged.legacyFeathers=Math.max(merged.legacyFeathers,other.legacyFeathers);
         for(const k of ['best','seasonScore','seasonCollected','seasonGift','verifiedFeathers'])merged[k]=Math.max(merged[k],other[k]);
         merged.meet.feathers=Math.max(merged.meet.feathers,other.meet.feathers);
       }
-      for(const flag of ['prizeFeather','goldenOwl'])if(migrated.meet[flag])merged.meet[flag]=true;
       if(changed){
+        record.updated=Math.max(record.updated,(previous?.updated||0)+1);
         // A slow Telegram callback must preserve edits already made during this session.
         const known=new Set(merged.ownedGear);
         for(const k of edited)if(k in defaults){
@@ -198,9 +181,9 @@
         completeMissions(record.data);
         if(!cloud){loaded=Promise.resolve(record.data);return loaded;}
         loaded=new Promise(resolve=>{
-          // Late responses can still import the old phone without replacing menu choices made meanwhile.
+          // Keep local play responsive when Telegram is slow to return this profile.
           const timer=setTimeout(()=>{lastCloudError='Облако пока недоступно. Используется профиль устройства.';resolve(record.data);},cloudWait);
-          try{cloud.getItems(preview?[cloudKey]:['save',cloudKey],(err,values)=>{
+          try{cloud.getItems([cloudKey],(err,values)=>{
             clearTimeout(timer);
             if(!err){lastCloudError='';mergeCloud(values);}
             else lastCloudError='Облако пока недоступно. Используется профиль устройства.';
@@ -348,7 +331,7 @@
         if(pass&&pass.mode!==mode)return {admitted:false,reason:'Заверши вход в уже выбранный бонус.'};
         if(!pass){
           const d=profile.data;
-          pass={season,runId:id,mode,expectedUses:d.confirmedUses,legacyFeathers:d.legacyFeathers,
+          pass={season,runId:id,mode,expectedUses:d.confirmedUses,
             paidGear:Object.keys(d.payments).filter(key=>d.payments[key]==='feathers')};
           profile.savePass(pass);
         }
@@ -387,5 +370,5 @@
     const kit=upgradeItem||d.gear[d.hero];
     if(kind==='tune'&&d.ownedGear.includes(kit)&&d.tuning[kit]<2)return upgrades[d.tuning[kit]];
   }
-  root.MountainSaves={create,leaderboard,legacyMerge,words,missions,upgrades,price,featherBalance,featherPrice,isBonus,season,giftGoal,giftCredit};
+  root.MountainSaves={create,leaderboard,words,missions,upgrades,price,featherBalance,featherPrice,isBonus,season,giftGoal,giftCredit};
 })(typeof window==='undefined'?globalThis:window);

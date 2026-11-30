@@ -19,7 +19,7 @@
 
 Каждое готовое игровое исправление сразу после проверки публикуйте на обычной кнопке бота для теста с телефона. После проверки опубликованного заезда сообщайте владельцу ссылку Telegram, версию и, если важен конкретный участок, seed и метры.
 
-Из корня выполнить `powershell -ExecutionPolicy Bypass -File tools/build-unity-race.ps1 -Verify`, затем `powershell -ExecutionPolicy Bypass -File tools/build-unity-race.ps1`. Запустить `node tools/serve.cjs docs 8784`. В браузере проверить [обычный вход](http://127.0.0.1:8784/?seed=1911) за обоих героев. Команды браузерных проверок приведены в [инструкции Unity](unity/OwlSlope/README.md). Для замеров на устройстве откройте настройки → «Замеры» после заезда.
+Из корня выполнить `powershell -ExecutionPolicy Bypass -File tools/build-unity-race.ps1 -Verify`, затем `powershell -ExecutionPolicy Bypass -File tools/build-unity-race.ps1`. Запустить `node tools/serve.cjs docs 8784`. В браузере проверить [обычный вход](http://127.0.0.1:8784/) за обоих героев. Для повторения конкретного спуска использовать [тест с seed 1911](http://127.0.0.1:8784/unity-test/?seed=1911). Команды браузерных проверок приведены в [инструкции Unity](unity/OwlSlope/README.md). Осмотр трассы, каталог моделей, ручной seed и замеры доступны в настройках отдельной тестовой сборки.
 
 При выпуске синхронизируйте `docs/version.txt`, версию входа в HTML и `docs/motion-entry.js`. GitHub Pages публикует папку `docs` ветки `main`. После публикации сверяйте контрольные суммы файлов плеера и запуск обычной кнопкой. [Основной вход в Telegram](https://t.me/belaya_sovabot/play).
 

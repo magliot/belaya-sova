@@ -87,7 +87,7 @@ async function main(){
     await p.locator('#play').waitFor({timeout:150000});
     console.log('New game reached the menu.');
     assert.equal(await p.locator('[data-hero="owl"]').getAttribute('aria-pressed'),'true');
-    assert.equal(await p.locator('#best').innerText(),'0');
+    assert.equal(await p.locator('#best').innerText(),'0');assert.equal(await p.locator('#bank').innerText(),'0');
     await p.locator('[data-panel="bonuses"]').click();
     for(const mode of ['tubing','sled'])assert(await p.locator('#panelBody [data-mode="'+mode+'"]').isDisabled());
     await p.locator('#closePanel').click();
@@ -211,7 +211,7 @@ async function main(){
     if(!process.argv[2])assert.deepEqual(old,legacy);
     assert(!posts.includes('unity'));assert((await p.evaluate(()=>hostEvents)).includes('web_app_ready'));
     assert.deepEqual(errors,[]);
-    console.log('PASS legacy owl + feather imported, seasonal best reset, bonus rides require ten feathers; missions/shop/FIS/letters/settings/model catalog/review and 1080x1350 share preview; Telegram SDK Back, resize 565 px, minimize, return, explicit resume, restart, isolated writes; '+(process.argv[2]?'Unity Web':'native callbacks simulated'));
+    console.log('PASS old record and feather excluded from the launch profile, bonus rides require ten feathers; missions/shop/FIS/letters/settings/model catalog/review and 1080x1350 share preview; Telegram SDK Back, resize 565 px, minimize, return, explicit resume, restart, isolated writes; '+(process.argv[2]?'Unity Web':'native callbacks simulated'));
   }catch(error){
     const state=await p.evaluate(()=>({page:location.pathname,visible:[...document.querySelectorAll('section')].filter(el=>!el.hidden).map(el=>el.id),
       label:document.getElementById('loadText')?.innerText,metres:document.getElementById('metres')?.innerText})).catch(()=>null);

@@ -11,8 +11,8 @@ async function main(){
     const page=await browser.newPage({viewport:{width:390,height:780},hasTouch:true});
     await page.route('**/*',r=>r.request().method()==='POST'?r.abort():r.continue());
     await page.addInitScript(()=>{
-      const key='bsova_unity_test_v1';
-      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({schema:1,uid:0,data:{hero:'owl',coins:8500,meet:{feathers:60}}}));
+      const key='bsova_unity_test_v2';
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({schema:2,uid:0,data:{hero:'owl',coins:8500,meet:{feathers:60}}}));
       let handler;
       Object.defineProperty(window,'onMountainState',{get:()=>handler,set:fn=>{handler=s=>{window.rider=s;fn(s);};}});
     });
@@ -93,9 +93,9 @@ async function main(){
     await phase('review');await tap('reviewPlay');await phase('play');await tap('pause');await tap('exitPaused');
     await phase('review');await tap('reviewExit');await check('practice ride');
     await page.reload({waitUntil:'commit'});await check('reload');
-    assert.equal(await page.locator('#bank').innerText(),await page.evaluate(()=>String(JSON.parse(localStorage.getItem('bsova_unity_test_v1')).data.coins)));
+    assert.equal(await page.locator('#bank').innerText(),await page.evaluate(()=>String(JSON.parse(localStorage.getItem('bsova_unity_test_v2')).data.coins)));
     await openShop();assert.match(await page.locator('[data-buy="tune"]').innerText(),/1\/2/);
-    const data=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('bsova_unity_test_v1')).data);
+    const data=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('bsova_unity_test_v2')).data);
     for(const [id,who] of [['pinkGoggles','owl'],['orangeHelmet','bear'],['carveSkis','bear']]){
       await page.locator('[data-product="'+id+'"]').tap();
       await page.waitForFunction(h=>rider.hero===h,who);
@@ -155,7 +155,7 @@ async function main(){
       await tap('pause');await tap('exitPaused');await phase('menu');
       await page.locator('[data-panel="bonuses"]').tap();
     }
-    assert.equal(await page.evaluate(()=>MountainSaves.featherBalance(JSON.parse(localStorage.getItem('bsova_unity_test_v1')).data)),0);
+    assert.equal(await page.evaluate(()=>MountainSaves.featherBalance(JSON.parse(localStorage.getItem('bsova_unity_test_v2')).data)),0);
     assert(await page.locator('#panelBody [data-mode="tubing"]').isDisabled());
     await page.reload({waitUntil:'commit'});await phase('menu');
     for(const [who,headgear] of [['owl','pinkGoggles'],['bear','orangeHelmet']]){

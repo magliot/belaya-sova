@@ -36,7 +36,7 @@ async function freshTelegramStart(browser,platform){
         if(name!=='web_app_invoke_custom_method')return;
         const data=JSON.parse(raw);
         const result=data.method==='getStorageValues'?
-          (platform==='ios'?{unity_release_v1:JSON.stringify({schema:1,uid:9082,updated:1,data:{helmets:2}})}:{}):true;
+          (platform==='ios'?{unity_release_v2:JSON.stringify({schema:2,uid:9082,updated:1,data:{helmets:2}})}:{}):true;
         setTimeout(()=>Telegram.WebView.receiveEvent('custom_method_invoked',{req_id:data.req_id,result}),0);
       }};
     },platform);
@@ -51,7 +51,7 @@ async function freshTelegramStart(browser,platform){
     assert(await page.locator('#mast [data-panel="top"]').isVisible());
     assert(await page.locator('#menu [data-panel="bonuses"]').isVisible());
     assert.equal(await page.locator('#best').innerText(),'0');
-    const localHelmets=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('bsova_tg9082_unity_release_v1')).data.helmets);
+    const localHelmets=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('bsova_tg9082_unity_release_v2')).data.helmets);
     if(platform==='ios'){
       await page.locator('#play').tap();
       await page.locator('#retryLoad').waitFor({timeout:25000});

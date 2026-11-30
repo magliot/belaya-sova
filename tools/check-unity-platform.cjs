@@ -5,50 +5,54 @@ const storage=new Map();
 const driver={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
 const write=(k,v)=>driver.setItem(k,JSON.stringify(v));
 function telegram(id,values){
-  const writes=[];
-  return {initData:'fixture',initDataUnsafe:{user:{id}},isVersionAtLeast:v=>v==='6.9',writes,CloudStorage:{
-    getItems:(keys,cb)=>queueMicrotask(()=>cb(null,Object.fromEntries(keys.map(k=>[k,values[k]])))),
+  const writes=[],reads=[];
+  return {initData:'fixture',initDataUnsafe:{user:{id}},isVersionAtLeast:v=>v==='6.9',writes,reads,CloudStorage:{
+    getItems:(keys,cb)=>{reads.push(keys);queueMicrotask(()=>cb(null,Object.fromEntries(keys.map(k=>[k,values[k]]))));},
     setItem:(k,v,cb)=>{writes.push(k);values[k]=v;queueMicrotask(()=>cb(null,true));}
   }};
 }
 async function main(){
-  write('bsova_hero','owl');write('bsova_best',7);
-  write('bsova_tg127_hero','bear');write('bsova_tg127_best',900);write('bsova_tg127_coins',280);
-  write('bsova_tg127_meet',{goldenOwl:true});write('bsova_tg127_coll',[{w:0,i:0,ch:'E',dist:2400,date:'18.11.2026'}]);
-  write('bsova_course_review_tg127_best',99999);
-  const oldCloud={uid:127,hero:'owl',best:1200,coins:501,vol:{music:4,sfx:5,vox:6},meet:{prizeFeather:true},sens:7};
-  const values={save:JSON.stringify(oldCloud)},legacySnapshot=new Map(storage);
-  const app=telegram(127,values),p=create({storage:driver,app});
-  await p.load();
-  assert.equal(p.data.hero,'owl');assert.equal(p.data.best,0);assert.equal(p.data.sens,7);assert.equal(p.data.coll.length,1);
-  assert(p.data.meet.goldenOwl&&p.data.meet.prizeFeather);
-  const price=MountainSaves.price(p.data,'mag');assert(p.buy('mag'));assert.equal(p.data.coins,501-price);
-  p.change(['hero'],d=>d.hero='bear');
+  const oldData={season:'2026-11-30',hero:'bear',coins:9200,best:47000,seasonScore:64000,seasonGift:8000,seasonCollected:8600,
+    mag:3,boost:4,helmets:3,ownedGear:['fireboard','orangeHelmet'],headgear:{bear:'orangeHelmet'},gear:{owl:'fireboard'},
+    tuning:{fireboard:2},payments:{fireboard:'feathers',orangeHelmet:'feathers'},coll:[{w:0,i:0}],fis:[1,9],fisContexts:[1001,9001],
+    mdone:7,fisIntroSeen:true,meet:{feathers:53,goldenOwl:true,prizeFeather:true,bestStage:8},confirmedUses:2,verifiedFeathers:22,legacyFeathers:31};
+  const old={schema:1,uid:127,updated:Date.now()+100000,data:oldData,rows:[{score:47000}],recent:['old.result']};
+  write('bsova_tg127_coins',9200);write('bsova_coins',9200);
+  write('bsova_tg127_unity_release_v1',old);write('bsova_unity_release_v1',{...old,uid:0});
+  write('bsova_tg127_unity_release_v1_scores_2026-11-30',[{runId:'old.receipt'}]);
+  write('bsova_tg127_unity_release_v1_pass',{mode:'tubing',runId:'old.ticket'});
+  const values={save:JSON.stringify({...oldData,uid:127}),unity_release_v1:JSON.stringify(old)};
+  const archived=new Map(storage),app=telegram(127,values);
+  const p=create({storage:driver,app,channel:'production'});await p.load();
+  function empty(profile){
+    assert.equal(profile.data.hero,'owl');assert.equal(profile.availableFeathers(),0);
+    for(const k of ['coins','best','seasonScore','seasonCollected','seasonGift','helmets','mag','boost','mdone','confirmedUses','verifiedFeathers'])assert.equal(profile.data[k],0,k);
+    for(const k of ['fis','fisContexts','coll','ownedGear'])assert.deepEqual(profile.data[k],[],k);
+    assert.deepEqual(profile.data.gear,{owl:'standard',bear:'standard'});
+    assert.equal(profile.data.fisIntroSeen,false);assert.equal(profile.data.meet.feathers,0);
+    assert(!profile.data.meet.prizeFeather);assert.equal(profile.pendingPass,null);assert.equal(profile.pendingScores.length,0);assert.equal(profile.rows.length,0);
+  }
+  empty(p);empty(create({storage:driver,channel:'production'}));assert.deepEqual(app.reads,[['unity_release_v2']]);
   const run={mode:'normal',phase:'over',rankedResult:true,stage:0,seed:1911,hero:'bear',score:1400,metres:1343,elapsed:72,coins:19,trainingFruit:19,gifts:2,aidKits:1};
-  const bank=p.data.coins;
-  p.finish('run-1',run);const total=p.data.coins;assert(total>=bank+19);
-  assert.equal(p.finish('run-1',run),false);assert.equal(p.data.coins,total);
-  assert.equal(p.finish('run-2',{...run,mode:'review'}),false);
+  p.change(['hero'],d=>d.hero='bear');assert(p.finish('run-1',run));
+  assert.equal(p.finish('run-1',run),false);assert.equal(p.finish('run-2',{...run,mode:'review'}),false);
   p.unlock({fis:[9],lettersTotal:2});
   await new Promise(r=>setTimeout(r,2));
-  assert.equal(values.save,JSON.stringify(oldCloud));assert(app.writes.length&&app.writes.every(k=>k==='unity_test_v1'));
-  for(const [k,v] of legacySnapshot)assert.equal(storage.get(k),v);
-  const after=create({storage:driver,app});await after.load();
-  assert.equal(after.data.meet.gifts,2);assert.equal(after.data.meet.aidKits,1);
-  assert.equal(after.data.hero,'bear');assert.equal(after.data.coins,total);assert.equal(after.data.best,1400);assert.equal(after.data.coll.length,2);
-  const foreign=create({storage:driver,app:telegram(998,values)});await foreign.load();
-  assert.equal(foreign.data.best,0);assert.equal(foreign.data.hero,'owl');assert(!foreign.data.meet.prizeFeather);
-  const guest=create({storage:driver});await guest.load();assert.equal(guest.data.best,0);assert.equal(guest.data.hero,'owl');
-  const lower=create({storage:driver,app:telegram(127,{save:JSON.stringify({...oldCloud,best:5000,uid:998})}),channel:'production'});await lower.load();
-  assert.equal(lower.data.best,0);assert.equal(lower.data.hero,'bear');assert(!lower.data.meet.prizeFeather);
-  const older=create({storage:driver,app:telegram(127,{save:JSON.stringify({...oldCloud,best:300})}),channel:'production'});await older.load();
-  assert.equal(older.data.best,0);assert.equal(older.data.hero,'bear');assert(older.data.meet.prizeFeather);
-  let delayedRead;const lateApp=telegram(620,{});lateApp.CloudStorage.getItems=(_keys,cb)=>delayedRead=cb;
-  const late=create({storage:driver,app:lateApp,cloudWait:1});await late.load();
-  late.change(['hero'],d=>d.hero='bear');late.finish('local-before-cloud',{...run,metres:0,score:10,coins:3,gifts:1});late.unlock({fis:[8],lettersTotal:1});
-  delayedRead(null,{save:JSON.stringify({uid:620,hero:'owl',best:7000,coins:901,meet:{gifts:8},fis:[9],coll:[{w:0,i:0,ch:'E',date:'yesterday',dist:300}]})});
-  assert.equal(late.data.hero,'bear');assert.equal(late.data.best,10);assert.equal(late.data.coins,904);assert.equal(late.data.meet.gifts,9);
-  assert(late.data.fis.includes(8)&&late.data.fis.includes(9));assert.equal(late.data.coll.length,1);
+  assert(app.writes.length&&app.writes.every(k=>k==='unity_release_v2'));
+  for(const [k,v] of archived)assert.equal(storage.get(k),v);
+  const secondDevice=create({app,channel:'production'});await secondDevice.load();
+  assert.equal(secondDevice.data.coins,19);assert.equal(secondDevice.data.best,1400);assert.equal(secondDevice.data.hero,'bear');
+  // An old, still-open client writes its own copy after the release.
+  values.unity_release_v1=JSON.stringify({...old,updated:Date.now()+500000,data:{...oldData,coins:15000}});
+  const after=create({storage:driver,app,channel:'production'});await after.load();
+  assert.equal(after.data.coins,19);assert.equal(after.data.best,1400);assert.equal(after.data.seasonScore,1400);
+  assert.deepEqual(after.data.fis,[9]);assert.equal(after.data.coll.length,2);assert.equal(after.data.meet.gifts,2);
+  const lower=create({storage:driver,app:telegram(998,values),channel:'production'});await lower.load();empty(lower);
+  const lateApp=telegram(620,{});let delayedRead;lateApp.CloudStorage.getItems=(keys,cb)=>{assert.deepEqual(keys,['unity_release_v2']);delayedRead=cb;};
+  const late=create({storage:driver,app:lateApp,channel:'production',cloudWait:1});await late.load();
+  late.finish('while-waiting',{...run,coins:3});late.unlock({fis:[8]});
+  delayedRead(null,{unity_release_v1:JSON.stringify({...old,uid:620}),save:JSON.stringify({...oldData,uid:620})});
+  assert.equal(late.data.coins,3);assert.equal(late.data.best,1400);assert.deepEqual(late.data.fis,[8]);
   const calls=[];
   global.fetch=async(url,options)=>{calls.push([url,JSON.parse(options.body)]);return {ok:true,json:async()=>({ok:true,ticket:'test-ticket',rows:[],rank:1,weekRank:1})};};
   const test=leaderboard({channel:'test',leaderboardEndpoint:'https://example.invalid/should-never-be-called'},app,p);
@@ -77,6 +81,6 @@ async function main(){
   await leaderboard(previewConfig,app,reopened).flush();assert.equal(reopened.pendingScores.length,0);
   const [endpoint,payload]=calls.at(-1);assert.equal(endpoint,previewConfig.previewBoard);
   assert.equal(payload.runId,'device.rank0002');assert.match(payload.tester,/^[a-f0-9]{32}$/);assert(!('initData' in payload));
-  console.log('PASS legacy cloud, wallet once, FIS mastery, ranked fall eligibility, isolated test ranks and offline retry');
+  console.log('PASS full launch reset, same-account cloud restore, stale v1 tab, once-only wallet and queued score');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

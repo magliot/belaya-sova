@@ -8,6 +8,7 @@ async function main(){
   try{
     const page=await browser.newPage({viewport:{width:384,height:832},hasTouch:true});
     const receipts=new Map(),calls=[],errors=[];
+    let earnedFeathers=0;
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',async route=>{
       const request=route.request(),target=new URL(request.url());
@@ -18,8 +19,8 @@ async function main(){
         "window.Telegram={WebApp:{initData:'fixture',initDataUnsafe:{user:{id:81}},isVersionAtLeast:()=>false,onEvent(){},ready(){},expand(){}}};"});
       if(target.pathname==='/isolated-season'){
         const b=request.postDataJSON();calls.push(b.action);
-        if(b.action==='leaderboard')return route.fulfill({json:{ok:true,rows:[],me:null}});
-        assert.equal(b.action,'bonusPass');assert.equal(b.legacyFeathers,20);
+        if(b.action==='leaderboard')return route.fulfill({json:{ok:true,season:'2026-11-30-release',rows:[],me:{verifiedFeathers:earnedFeathers}}});
+        assert.equal(b.action,'bonusPass');assert(!('legacyFeathers' in b));assert.equal(b.season,'2026-11-30-release');
         if(!receipts.has(b.runId)){
           assert.equal(b.expectedUses,receipts.size);assert(receipts.size<2);
           receipts.set(b.runId,b.mode);
@@ -38,8 +39,23 @@ async function main(){
     const bonus=mode=>page.locator('#panelBody [data-mode="'+mode+'"]');
     const enter=()=>page.locator('[data-panel="bonuses"]').tap();
     const play=mode=>page.waitForFunction(m=>window.ride?.mode===m&&ride.phase==='play'&&ride.metres>=3,mode,{timeout:60000});
+    url.searchParams.set('reviewStage','8');url.searchParams.set('seed','1911');
     await page.goto(url.href,{waitUntil:'commit'});await page.locator('#play').waitFor({timeout:180000});
-    assert.equal(await page.locator('#best').innerText(),'0');assert.equal(await page.locator('#bank').innerText(),'123');
+    assert.equal(await page.locator('#best').innerText(),'0');assert.equal(await page.locator('#bank').innerText(),'0');
+    assert.equal(await page.locator('#review').count(),0);
+    assert.equal(await page.evaluate(()=>typeof window.MountainMetrics),'undefined');
+    await page.locator('[data-panel="settings"]').tap();
+    const settings=await page.locator('#panelBody').innerText();
+    for(const name of ['Графика','Чувствительность','Как играть'])assert(settings.includes(name));
+    assert.doesNotMatch(settings,/Осмотр трассы|Лист моделей|Замеры|Номер трассы/);
+    await page.locator('#closePanel').tap();await enter();
+    assert(await bonus('tubing').isDisabled());assert(await bonus('sled').isDisabled());
+    await page.locator('#closePanel').tap();
+    // Simulate a later visit after two packs of ten feathers earned in the release season.
+    earnedFeathers=20;
+    await page.locator('[data-panel="top"]').first().tap();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('bsova_tg81_unity_release_v2'))?.data?.verifiedFeathers===20);
+    await page.locator('#closePanel').tap();
     await enter();await bonus('tubing').tap();
     await page.waitForFunction(()=>document.querySelector('#panelBody')?.innerText.includes('Повтори вход'),null,{timeout:35000});
     await page.reload({waitUntil:'commit'});await page.locator('#play').waitFor({timeout:180000});await enter();
@@ -53,7 +69,7 @@ async function main(){
     await page.locator('#pause').tap();await page.locator('#restartPaused').tap();
     await bonus('tubing').waitFor();assert(await bonus('tubing').isDisabled());assert(await bonus('sled').isDisabled());
     assert.deepEqual([...receipts.values()],['tubing','sled']);assert(!calls.includes('submit'));assert.deepEqual(errors,[]);
-    console.log('BONUS WEB PASS · 20 → 10 → 0, lost receipt recovered after reload, pause/resume free, third start locked, zero ranked submissions');
+    console.log('RELEASE WEB PASS · old wallet and unlocks reset, settings clean, diagnostics absent; 20 new feathers → 10 → 0, lost receipt recovered, pause/resume free, third start locked');
   }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

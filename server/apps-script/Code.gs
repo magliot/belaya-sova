@@ -14,14 +14,14 @@
 
 const GAME_LINK = 'https://t.me/belaya_sovabot/play';
 const HERO = { bear: 'Мишаня', owl: 'Сова' };
-const SEASON='2026-11-30', GIFT_GOAL=10000;
-const PLAYER_TAB='Сезон '+SEASON, RECEIPT_TAB='Заезды '+SEASON;
+const SEASON='2026-11-30-release', GIFT_GOAL=10000;
+const PLAYER_TAB='Релиз 2026-11-30', RECEIPT_TAB='Заезды '+SEASON, TICKET_TAB='Билеты '+SEASON;
 const COLS = ['id', 'name', 'username', 'best', 'best_dist', 'best_hero', 'week', 'week_best', 'week_dist', 'week_hero', 'runs', 'last_submit', 'updated','recent_runs','total_score','collected_fruit','gift_fruit','gift_ready_at','last_finish','verified_feathers','gift_issued_at'];
 const MAX_INITDATA_AGE = 7 * 24 * 3600; // сек: игру могут не закрывать долго
 
 // ---------- вход ----------
 function doGet() {
-  return out({ ok: true, service: 'belaya-sova', apiRevision:'30a-season', season:SEASON, giftGoal:GIFT_GOAL, time: new Date().toISOString() });
+  return out({ ok: true, service: 'belaya-sova', apiRevision:'30b-release', season:SEASON, giftGoal:GIFT_GOAL, time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -129,9 +129,11 @@ function prepareSeason(){
   try{
     const sh=playersSheet(),flag=SEASON+'_roster';
     if(getSetting(flag)==='done')return;
-    const archive=SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Игроки');
+    const book=SpreadsheetApp.getActiveSpreadsheet();
     const known=new Set(readPlayers().map(p=>String(p.id))),rows=[];
-    if(archive&&archive.getLastRow()>1){
+    for(const oldTab of ['Сезон 2026-11-30','Игроки']){
+      const archive=book.getSheetByName(oldTab);
+      if(!archive||archive.getLastRow()<2)continue;
       for(const [id,name,username] of archive.getRange(2,1,archive.getLastRow()-1,3).getValues()){
         if(!id||known.has(String(id)))continue;
         known.add(String(id));
@@ -226,24 +228,24 @@ function checkedStart(user,b){
 }
 function creditedFruit(b){return b.dist>=4000?b.courseFruit+Math.min(b.trainingFruit,b.courseFruit):0;}
 function bonusPass(user,b){
-  const kits=['fireboard','carveSkis','orangeHelmet','pinkGoggles','tubing','sled'];
+  const kits=['fireboard','carveSkis','orangeHelmet','pinkGoggles'];
   if(b.season!==SEASON||!['tubing','sled'].includes(b.mode)||!/^[a-zA-Z0-9.-]{8,80}$/.test(b.runId||'')||
-    ![b.legacyFeathers,b.expectedUses].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000000)||
+    !Number.isSafeInteger(b.expectedUses)||b.expectedUses<0||
     !Array.isArray(b.paidGear)||b.paidGear.length>kits.length||b.paidGear.some(k=>!kits.includes(k)))throw userError('Неверный билет');
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try{
-    const sh=sheet('Бонусные билеты',['id','перья до сезона','оплаченных заездов','последний билет','покупки за перья','сезон остатка']);
-    const size=sh.getLastRow()-1,rows=size?sh.getRange(2,1,size,6).getValues():[];
+    const sh=sheet(TICKET_TAB,['id','оплаченных заездов','последний билет','покупки за перья']);
+    const size=sh.getLastRow()-1,rows=size?sh.getRange(2,1,size,4).getValues():[];
     const at=rows.findIndex(row=>String(row[0])===String(user.id)),row=rows[at];
-    const imported=row&&String(row[5])==='s'+SEASON?Number(row[1]):b.legacyFeathers,used=row?Number(row[2]):0;
-    if(row&&row[3]===b.runId)return {ok:true,admitted:true,uses:used};
-    const paid=new Set([...(row&&row[4]?String(row[4]).split(','):[]),...b.paidGear]);
+    const used=row?Number(row[1]):0;
+    if(row&&row[2]===b.runId)return {ok:true,admitted:true,uses:used};
+    const paid=new Set([...(row&&row[3]?String(row[3]).split(','):[]),...b.paidGear]);
     const player=readPlayers().find(p=>String(p.id)===String(user.id));
-    const budget=imported+Number(player&&player.verified_feathers||0)-(paid.size+used)*10;
+    const budget=Number(player&&player.verified_feathers||0)-(paid.size+used)*10;
     const admitted=used===b.expectedUses&&budget>=10;
-    const next=[user.id,imported,used+Number(admitted),admitted?b.runId:(row?row[3]:''),Array.from(paid).join(','),'s'+SEASON];
-    if(row)sh.getRange(at+2,1,1,6).setValues([next]);else sh.appendRow(next);
-    return {ok:true,admitted,uses:next[2],reason:admitted?'':used!==b.expectedUses?'Баланс обновлён. Выбери спуск ещё раз.':'Для заезда нужно 10 подтверждённых перьев.'};
+    const next=[user.id,used+Number(admitted),admitted?b.runId:(row?row[2]:''),Array.from(paid).join(',')];
+    if(row)sh.getRange(at+2,1,1,4).setValues([next]);else sh.appendRow(next);
+    return {ok:true,admitted,uses:next[1],reason:admitted?'':used!==b.expectedUses?'Баланс обновлён. Выбери спуск ещё раз.':'Для заезда нужно 10 подтверждённых перьев.'};
   }finally{lock.releaseLock();}
 }
 function submitScore(user, b,walletOnly) {

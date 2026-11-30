@@ -8,9 +8,10 @@
   <link rel="icon" type="image/jpeg" href="art/av_owl.jpg">
   <link rel="stylesheet" href="race.css?v=81e770fe28c0">
   <script defer src="vendor/telegram-web-app.js?v=e999954b603b"></script>
-  <script defer src="release.js?v=3296100ede46"></script><script defer src="save.js?v=315b86ef76f4"></script><script defer src="equipment.js?v=1f0e5abacfea"></script>
-  <script defer src="mountain-downloads.js?v=cf9286e1c47c"></script><script defer src="race.js?v=7b8f66e98b66"></script>
-  <script async src="mountain-audio.js?v=4a1e7fcd87e4"></script><script async src="mountain-metrics.js?v=2c1afe0401dc"></script>
+  <script defer src="release.js?v=3296100ede46"></script><script defer src="save.js?v=f33c5ce3d9f9"></script><script defer src="equipment.js?v=1f0e5abacfea"></script>
+  <script defer src="mountain-downloads.js?v=cf9286e1c47c"></script><script defer src="race.js?v=84ad75e8d4a6"></script>
+  <script async src="mountain-audio.js?v=4a1e7fcd87e4"></script>
+  <!-- test-build --><script async src="mountain-metrics.js?v=2c1afe0401dc"></script><!-- /test-build -->
 </head>
 <body><main id="app">
   <canvas id="slope" aria-label="Горнолыжная трасса" tabindex="0"></canvas>
@@ -47,6 +48,7 @@
       </div>
       <button id="pause" aria-label="Пауза">Ⅱ</button>
     </div>
+    <!-- test-build -->
     <section id="review" class="sheet" hidden>
       <div class="row"><b>Осмотр · <output id="reviewMetres">0</output> м</b><button id="reviewFold" aria-expanded="true">Свернуть</button><button id="reviewExit">В меню</button></div>
       <div id="reviewBody"><div class="row"><select id="reviewRide" aria-label="Трасса осмотра"><option value="normal">Полный спуск</option><option value="tubing">Плюшки</option><option value="sled">Снегоход</option></select><select id="reviewHero" aria-label="Герой осмотра"><option value="owl">Сова</option><option value="bear">Мишаня</option></select></div><label>Перемотка
@@ -58,6 +60,7 @@
       <label>Положение поперёк склона<input id="reviewLane" type="range" min="-9" max="9" step=".25" value="0"></label>
       <div class="row"><select id="reviewStage" aria-label="Этап"></select><select id="reviewEffect" aria-label="Событие осмотра"><option value="normal">Обычный спуск</option><option value="coffee">Кофе</option><option value="jump">Прыжок</option></select></div></div>
     </section>
+    <!-- /test-build -->
     <section id="paused" class="sheet" hidden><h2>Пауза</h2><p id="pausedDist"></p>
       <div id="pauseSettings"></div>
       <label>Чувствительность · <output id="pauseSenseValue">4</output><input type="range" id="pauseSense" min="1" max="10" step="1"></label>

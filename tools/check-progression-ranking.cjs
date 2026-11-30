@@ -3,7 +3,7 @@ const {createRanking}=require('../server/preview/ranking.cjs');
 let now=Date.UTC(2026,10,30,4);
 const db=createRanking(':memory:',()=>now);
 const A='0'.repeat(32),B='1'.repeat(32);
-const run={action:'submit',season:'2026-11-30',scoring:3,tester:A,runId:'attempt.0001',mode:'normal',seed:1911,hero:'bear',dur:42,
+const run={action:'submit',season:db.handle({action:'leaderboard'}).season,scoring:3,tester:A,runId:'attempt.0001',mode:'normal',seed:1911,hero:'bear',dur:42,
   dist:414,coins:37,trainingFruit:37,courseFruit:0,crevasseCoins:0,feathers:0,gates:2,rings:0,rules:1,score:566};
 function start(b){return {...b,ticket:db.handle({...b,action:'begin'}).ticket};}
 try{

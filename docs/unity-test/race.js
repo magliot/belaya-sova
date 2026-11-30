@@ -2,6 +2,7 @@
   'use strict';
   const $=id=>document.getElementById(id), canvas=$('slope'), release=window.mountainRelease;
   if(!release||!window.MountainSaves||!window.MountainEquipment)return;
+  const testTools=(release.channel==='test'||release.channel==='progression')&&!!$('review');
   const app=window.Telegram?.WebApp?.initData?window.Telegram.WebApp:null;
   const names={owl:'Сова',bear:'Мишаня'};
   const stages=['Учебный склон','Лесная тропа','Бугры','Сноупарк','Вершина','Чёрная трасса','Ночная трасса','Новогодний городок','Free Ride'];
@@ -12,12 +13,12 @@
   const ruleHow=['оставь запас при проезде мимо ученика','сбавь ход перед группой или на участке с плохой видимостью','выбери сторону заранее и сохрани просвет до человека','обгони движущегося лыжника или сноубордиста с запасом','после остановки осмотрись и дождись свободного выезда','остановись у края рядом с пострадавшим','пройди вдоль безопасной обочины','объедь ограждение со стороны стрелки','остановись рядом с пострадавшим и вызови патруль','назовись свидетелем прибывающему патрулю'];
   const panels={settings:'Настройки',missions:'Задания',shop:'Магазин',bonuses:'Бонусные спуски',collection:'Коллекция',rules:'Правила FIS',top:'Рейтинг',catalog:'Лист моделей'};
   let deviceStorage;try{deviceStorage=window.localStorage;}catch{}
-  const graphicsKey='bsova_graphics_'+release.channel;
+  const graphicsKey='bsova_graphics_'+release.channel+'_v2';
   let lightweightGraphics=false;
   try{lightweightGraphics=deviceStorage?.getItem(graphicsKey)==='light';}catch{}
   const profile=MountainSaves.create({storage:deviceStorage,app,channel:release.channel,onChange:changed});
   const ranking=MountainSaves.leaderboard(release,app,profile);
-  const fixedSeed=new URLSearchParams(location.search).get('seed');
+  const fixedSeed=testTools?new URLSearchParams(location.search).get('seed'):null;
   let seedOverride=fixedSeed!==null&&/^\d{1,10}$/.test(fixedSeed)&&+fixedSeed<=2147483647?+fixedSeed:null;
   let player,ready=false,snapshot=null,panel='',run=null,finger=null,noticeTimer,rankPeriod='all',topRequest=0,requestPause=false;
   const actions={stop:'остановиться у края',patrol:'вызвать патруль',witness:'назваться свидетелем',walk:'идти по обочине',look:'осмотреть склон',join:'вернуться на трассу'};
@@ -108,12 +109,13 @@
   }
   function draw(s,prev){
     rewardFeedback(s,prev);
-    const home=s.phase==='menu',review=s.mode==='review'&&s.phase==='review';
+    const home=s.phase==='menu',review=testTools&&s.mode==='review'&&s.phase==='review';
     if(!home)panel='';
     $('mast').hidden=!home||!!panel;$('menu').hidden=!home||!!panel;
     $('previewHint').hidden=!home||panel!=='shop'||shopItem==='supplies';
     $('panel').hidden=!home||!panel;$('hud').hidden=s.phase!=='play'&&s.phase!=='pause'&&!review;
-    $('pause').hidden=review||s.phase==='pause';$('paused').hidden=s.phase!=='pause';$('review').hidden=!review;
+    $('pause').hidden=review||s.phase==='pause';$('paused').hidden=s.phase!=='pause';
+    if(testTools)$('review').hidden=!review;
     const finished=s.phase==='over'||s.phase==='finish';
     if(!finished)$('shareSheet').hidden=true;
     $('result').hidden=!finished||!$('shareSheet').hidden;
@@ -134,7 +136,7 @@
     }
     if(s.phase==='pause'){
       if(prev?.phase!=='pause')$('pauseSettings').replaceChildren(graphicsControl(),...volumeSliders());
-      setText('pausedDist',modes[s.mode]+' · '+Math.floor(s.metres)+' м · трасса № '+s.seed);
+      setText('pausedDist',modes[s.mode]+' · '+Math.floor(s.metres)+' м'+(testTools?' · трасса № '+s.seed:''));
       setText('exitPaused',run?.practice?'К осмотру':s.metres>=30?'Завершить заезд':'В меню');$('pauseSense').value=profile.data.sens;setText('pauseSenseValue',profile.data.sens);
     }
     if(s.phase==='play'&&s.message&&s.message!==prev?.message){
@@ -220,7 +222,7 @@
   function start(mode,retry=false){
     if(!ready||pendingStart)return;
     const d=profile.data;
-    if(!(mode in modes))return;
+    if(!(mode in modes)||(mode==='review'&&!testTools))return;
     if(MountainSaves.isBonus(mode)&&(profile.pendingPass?profile.pendingPass.mode!==mode:profile.availableFeathers()<MountainSaves.featherPrice)){leave();switchPanel('bonuses');return;}
     try{
       const seed=retry&&run?run.seed:seedOverride??(crypto.getRandomValues(new Uint32Array(1))[0]&0x7fffffff);
@@ -419,6 +421,7 @@
     }catch{if(panel==='catalog')body.replaceChildren('Не удалось загрузить лист моделей.',btn('Повторить',()=>switchPanel('catalog')));}
   }
   function switchPanel(next){
+    if(next==='catalog'&&!testTools)return;
     const previous=panel;
     if(next==='shop'&&previous!=='shop')shopItem=MountainEquipment.primary(profile.data.hero);
     panel=next;$('panel').dataset.view=next;const body=$('panelBody');body.replaceChildren();if(snapshot)draw(snapshot,snapshot);backUI();
@@ -433,10 +436,12 @@
       body.append(slider('Чувствительность',d.sens,1,10,v=>profile.change(['sens'],p=>p.sens=v)));
       body.append(btn(d.muted?'Включить звук':'Выключить звук',()=>{profile.change(['muted'],p=>p.muted=!p.muted);switchPanel('settings');}));
       body.append(...volumeSliders());
-      const label=document.createElement('label'),input=document.createElement('input');
-      label.textContent='Номер трассы ';input.type='text';input.inputMode='numeric';input.maxLength=10;
-      input.value=seedOverride??'';input.placeholder='Случайный';input.onchange=()=>{seedOverride=/^\d{1,10}$/.test(input.value)&&Number(input.value)<=2147483647?Number(input.value):null;input.value=seedOverride??'';};label.append(input);body.append(label);
-      body.append(btn('Осмотр трассы',()=>start('review')),btn('Лист моделей',()=>{modelIndex=-1;switchPanel('catalog');}),btn('Замеры',()=>window.MountainMetrics?.show()));
+      if(testTools){
+        const label=document.createElement('label'),input=document.createElement('input');
+        label.textContent='Номер трассы ';input.type='text';input.inputMode='numeric';input.maxLength=10;
+        input.value=seedOverride??'';input.placeholder='Случайный';input.onchange=()=>{seedOverride=/^\d{1,10}$/.test(input.value)&&Number(input.value)<=2147483647?Number(input.value):null;input.value=seedOverride??'';};label.append(input);body.append(label);
+        body.append(btn('Осмотр трассы',()=>start('review')),btn('Лист моделей',()=>{modelIndex=-1;switchPanel('catalog');}),btn('Замеры',()=>window.MountainMetrics?.show()));
+      }
       const guide=document.createElement('details'),heading=document.createElement('summary'),controls=document.createElement('p'),scoring=document.createElement('p');
       heading.textContent='Как играть и получать очки';
       controls.textContent='Веди пальцем влево и вправо, чтобы рулить. Герой разгоняется сам. На трамплине или у кромки Free Ride герой отрывается от снега сам. Тапни в воздухе, чтобы сделать трюк. Пока рулишь, можно тапнуть вторым пальцем. У пострадавшего тап помогает остановиться и вызвать патруль.';
@@ -529,38 +534,40 @@
     command('ReviewLane',from.lane);command('Seek',from.metres);
     if(restart){run.practice=from;command('RideFromReview');canvas.focus();}
   }
-  $('reviewPlay').onclick=rideFromInspection;
   $('again').onclick=$('restartPaused').onclick=()=>{
     if(run?.practice)returnToInspection(true);else if(run){bankInterruptedRide();start(run.mode,true);}
   };
-  $('exitResult').onclick=$('reviewExit').onclick=leave;
+  $('exitResult').onclick=leave;
   $('exitPaused').onclick=()=>run?.practice?returnToInspection():snapshot.metres>=30?command('EndRide'):leave();
   $('share').onclick=showShare;$('closeShare').onclick=back;$('sendShare').onclick=share;
   $('copyShare').onclick=async()=>{try{await navigator.clipboard.writeText(shareText+' '+shareUrl);setText('shareHint','Результат скопирован.');}catch{setText('shareHint',shareText+' '+shareUrl);}};
-  $('seek').oninput=e=>command('Seek',+e.target.value);
-  for(const [i,title] of stages.entries())$('reviewStage').add(new Option(title,String(i)));
-  $('reviewStage').onchange=e=>command('Seek',Math.floor(snapshot.metres/lapLength())*lapLength() + Number(e.target.value)*snapshot.stageLength);
-  $('reviewRate').onchange=e=>command('ReviewRate',+e.target.value);
   function setReviewBounds(){
     const ride=$('reviewRide').value,end=ride==='normal'?4*lapLength()-1:ride==='sled'?snapshot.sledEnd:snapshot.tubingEnd;
     $('seek').max=$('reviewAt').max=end;$('reviewStage').disabled=ride!=='normal';return end;
   }
-  $('reviewHero').onchange=e=>{
-    command('ChooseHero',e.target.value);
-    command('PreviewGear',JSON.stringify(MountainEquipment.config(profile.data,e.target.value)));
-  };
-  $('reviewRide').onchange=()=>{
-    const d=profile.data,at=Math.min(snapshot.metres,setReviewBounds());
-    command('StartRace',JSON.stringify({mode:'review',reviewRide:$('reviewRide').value,seed:run.seed,sensitivity:d.sens,boost:d.boost,mag:d.mag,collectedLetters:d.coll.length,...MountainEquipment.config(d,snapshot.hero)}));
-    command('ReviewLane',+$('reviewLane').value);command('Seek',at);command('ReviewEffect',$('reviewEffect').value);command('ReviewRate',+$('reviewRate').value);
-  };
-  $('reviewLane').oninput=e=>command('ReviewLane',+e.target.value);
-  $('reviewStep').onclick=()=>command('ReviewStep');
-  $('reviewAt').onchange=e=>{const d=Number(e.target.value);if(Number.isFinite(d))command('Seek',Math.max(0,Math.min(+$('seek').max,d)));};
-  $('reviewEarlier').onclick=()=>command('Seek',Math.max(0,Math.floor(snapshot.metres)-100));
-  $('reviewLater').onclick=()=>command('Seek',Math.min(+$('seek').max,Math.floor(snapshot.metres)+100));
-  $('reviewEffect').onchange=e=>command('ReviewEffect',e.target.value);
-  $('reviewFold').onclick=()=>{const hidden=!$('reviewBody').hidden;$('reviewBody').hidden=hidden;setText('reviewFold',hidden?'Развернуть':'Свернуть');$('reviewFold').setAttribute('aria-expanded',!hidden);};
+  if(testTools){
+    $('reviewPlay').onclick=rideFromInspection;$('reviewExit').onclick=leave;
+    $('seek').oninput=e=>command('Seek',+e.target.value);
+    for(const [i,title] of stages.entries())$('reviewStage').add(new Option(title,String(i)));
+    $('reviewStage').onchange=e=>command('Seek',Math.floor(snapshot.metres/lapLength())*lapLength() + Number(e.target.value)*snapshot.stageLength);
+    $('reviewRate').onchange=e=>command('ReviewRate',+e.target.value);
+    $('reviewHero').onchange=e=>{
+      command('ChooseHero',e.target.value);
+      command('PreviewGear',JSON.stringify(MountainEquipment.config(profile.data,e.target.value)));
+    };
+    $('reviewRide').onchange=()=>{
+      const d=profile.data,at=Math.min(snapshot.metres,setReviewBounds());
+      command('StartRace',JSON.stringify({mode:'review',reviewRide:$('reviewRide').value,seed:run.seed,sensitivity:d.sens,boost:d.boost,mag:d.mag,collectedLetters:d.coll.length,...MountainEquipment.config(d,snapshot.hero)}));
+      command('ReviewLane',+$('reviewLane').value);command('Seek',at);command('ReviewEffect',$('reviewEffect').value);command('ReviewRate',+$('reviewRate').value);
+    };
+    $('reviewLane').oninput=e=>command('ReviewLane',+e.target.value);
+    $('reviewStep').onclick=()=>command('ReviewStep');
+    $('reviewAt').onchange=e=>{const d=Number(e.target.value);if(Number.isFinite(d))command('Seek',Math.max(0,Math.min(+$('seek').max,d)));};
+    $('reviewEarlier').onclick=()=>command('Seek',Math.max(0,Math.floor(snapshot.metres)-100));
+    $('reviewLater').onclick=()=>command('Seek',Math.min(+$('seek').max,Math.floor(snapshot.metres)+100));
+    $('reviewEffect').onchange=e=>command('ReviewEffect',e.target.value);
+    $('reviewFold').onclick=()=>{const hidden=!$('reviewBody').hidden;$('reviewBody').hidden=hidden;setText('reviewFold',hidden?'Развернуть':'Свернуть');$('reviewFold').setAttribute('aria-expanded',!hidden);};
+  }
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();back();}});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)suspended();else restoreViewport();});
   window.addEventListener('pagehide',suspended);window.addEventListener('blur',suspended);
@@ -645,7 +652,7 @@
       ready=true;$('retryLoad').hidden=true;$('loading').hidden=true;draw(snapshot,null);changed();fitHomeMenu();performance.mark('mountain-menu-ready');
       transfer?.prune().catch(()=>{});
       const query=new URLSearchParams(location.search),trialStage=query.get('reviewStage');
-      if(release.channel!=='production'&&['3','7','8'].includes(trialStage)){
+      if(testTools&&['3','7','8'].includes(trialStage)){
         start('review');
         const entry=Number(trialStage)*snapshot.stageLength;
         let offset=Number(query.get('reviewOffset'));

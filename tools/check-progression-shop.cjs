@@ -42,8 +42,8 @@ async function inventoryLimits(){
     if(n===10||n===20)assert(earned.useBonus(n===10?'tubing':'sled','paid-'+n));
     assert.equal(MountainSaves.featherBalance(earned.data),n%10);
   }
-  const key='unity_test_v1',wrap=(data,updated)=>JSON.stringify({schema:1,uid:91,updated,data});
-  const initial={hero:'owl',coins:6000,meet:{feathers:30,prizeFeather:true},bonuses:['sled'],payments:{sled:'feathers'}};
+  const key='unity_test_v2',wrap=(data,updated)=>JSON.stringify({schema:2,uid:91,updated,data});
+  const initial={hero:'owl',coins:6000,meet:{feathers:30,prizeFeather:true},ownedGear:['fireboard'],payments:{fireboard:'feathers'}};
   storage.setItem('bsova_tg91_'+key,wrap(initial,1));
   let incoming;
   const app={initData:'fixture',initDataUnsafe:{user:{id:91}},isVersionAtLeast:()=>true,
@@ -51,7 +51,7 @@ async function inventoryLimits(){
   const local=MountainSaves.create({channel:'test',storage,app});const loading=local.load();
   assert(local.useBonus('tubing','local.one'));assert.equal(value(local,'feathers'),10);
   incoming(null,{[key]:wrap({...initial,ticketUses:{'0123456789abcdef':1}},2)});await loading;
-  assert.equal(local.data.coins,6000);assert.equal(value(local,'feathers'),0);assert.equal(local.data.legacyFeathers,30);
+  assert.equal(local.data.coins,6000);assert.equal(value(local,'feathers'),0);
 }
 async function checkEarnedKits(rides){
   assert.equal(rides.length,6);
