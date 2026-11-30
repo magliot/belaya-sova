@@ -7,29 +7,34 @@ public partial class MountainRace {
         item.Consume();Status.feather=true;Status.feathers++;bonusPoints+=300*Mult;
         Notice("Золотое перо +1","feather");
     }
-    static float NextLetterMetre(float previous,int word,int index){
-        return Mathf.Max(1500+index*1500+word*500,previous+800);
+    int earliestNextWordLap;
+    static int WordAtLetter(int collected,out int index){
+        index=collected;
+        for(int word=0;word<Words.Length;word++){
+            if(index<Words[word].Length)return word;
+            index-=Words[word].Length;
+        }
+        return Words.Length;
+    }
+    static float NextLetterMetre(float previous,int word,int index,int earliestLap){
+        int lap=Mathf.Max(word,earliestLap);
+        return Mathf.Max(lap*RaceWorld.LapLength+1500+index*1500+word*500,previous+800);
     }
     static int[] WordFinishMetres(){
         var ends=new int[Words.Length];
         float metre=0;
         for(int w=0;w<Words.Length;w++){
-            for(int i=0;i<Words[w].Length;i++)metre=NextLetterMetre(metre,w,i);
+            for(int i=0;i<Words[w].Length;i++)metre=NextLetterMetre(metre,w,i,w);
             ends[w]=Mathf.RoundToInt(metre);
         }
         return ends;
     }
     void ScheduleLetter(float d,bool missed){
         if(CourseMode!="normal")return;
-        int i=Status.lettersTotal;
-        for(int word=0;word<Words.Length;word++){
-            if(i<Words[word].Length){
-                float when=missed?d+1000:NextLetterMetre(d,word,i);
-                World.SetLetter(when,Words[word][i].ToString());return;
-            }
-            i-=Words[word].Length;
-        }
-        World.SetLetter(float.PositiveInfinity,null);
+        int word=WordAtLetter(Status.lettersTotal,out int index);
+        if(word==Words.Length){World.SetLetter(float.PositiveInfinity,null);return;}
+        float when=missed?d+1000:NextLetterMetre(d,word,index,earliestNextWordLap);
+        World.SetLetter(when,Words[word][index].ToString());
     }
     void BonusReward(int points){
         rewardChain=Status.elapsed-lastReward<=3?rewardChain+1:1;lastReward=Status.elapsed;
@@ -134,6 +139,8 @@ public partial class MountainRace {
     }
     void CheckItems(float before,float fromLane){
         float d=Status.metres;int letterChange=0;
+        // A helmet rescue can move the rider past a letter without a contact tick.
+        if(before>World.LetterDistance+2)ScheduleLetter(d,true);
         if(World.AlpineAt(Status.metres)){
             FreeRideContact(before,fromLane);
             if(freeRideFalling)return;
@@ -235,7 +242,9 @@ public partial class MountainRace {
               case "letter":
                 if(TouchPickup(o,before,fromLane,1.4f)){
                     o.Consume();Status.letters++;Status.lettersTotal++;
-                    bool word=Status.lettersTotal==4||Status.lettersTotal==8||Status.lettersTotal==16;
+                    WordAtLetter(Status.lettersTotal,out int nextIndex);
+                    bool word=nextIndex==0;
+                    if(word)earliestNextWordLap=Mathf.FloorToInt(d/RaceWorld.LapLength)+1;
                     bonusPoints+=(word?1000:200)*Mult;Notice(word?"Слово собрано!":"Буква "+o.character,"chime");letterChange=1;
                 }else if(!o.judged&&dy>2){o.judged=true;letterChange=-1;}break;
               case "gift":

@@ -129,6 +129,7 @@ public partial class MountainRace {
         menuYaw=menuVelocity=0;spinHeld=false;
         ClearTracks();
         View.cullingMask=IsMenu?1<<8:~0;menuShadow.gameObject.SetActive(IsMenu);
+        if(giftCrate&&!IsMenu)giftCrate.gameObject.SetActive(false);
         foreach(var joint in seatBones.Values)joint.localRotation=menuRest[joint];
         seatBones.Clear();
         if(flakes.isPaused)flakes.Play();
@@ -275,6 +276,7 @@ public partial class MountainRace {
         }
         Vector3 aim=ground+actorRoot.rotation*new Vector3(x,kit?.07f:head?.87f:homeAim,0);
         View.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye,Vector3.up));
+        PlaceMenuCrate(ground,!kit&&!head);
         UpdateWeather();
     }
     public void MenuSpin(float dx){

@@ -48,6 +48,7 @@ public partial class RaceWorld : MonoBehaviour {
     string mode,letter;
     bool letterAdded;
     public string Mode=>mode;
+    internal float LetterDistance=>letterDistance;
     internal bool HelmetLimitReached {get;set;}
     public const int StageLength=4000, AlpineStage=8, StageCount=9, LapLength=StageLength*StageCount;
     public bool AlpineAt(float d)=>mode=="normal"&&d>=0&&StageAt(d)==AlpineStage;

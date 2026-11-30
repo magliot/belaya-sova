@@ -386,21 +386,61 @@ public partial class MountainRace {
     void VerifyWordRoute(){
         Menu();
         var guide=Status.wordFinishMetres;
+        int lap=RaceWorld.LapLength;
+        Check(guide[0]==6000&&guide[1]==lap+6500&&guide[2]==lap*2+13000,"collection distances shown in menu");
         StartRace("{\"mode\":\"normal\",\"seed\":1911}");
         float distance=0;
         for(int word=0;word<Words.Length;word++){
             for(int i=0;i<Words[word].Length;i++){
-                distance=NextLetterMetre(distance,word,i);
+                distance=NextLetterMetre(distance,word,i,word);
                 Checkpoint(distance,0);
                 var item=World.Items.Find(o=>o.kind=="letter"&&!o.consumed);
                 Check(item!=null&&item.distance==distance&&item.character==Words[word][i].ToString(),"scheduled letter "+word+"/"+i);
                 CheckItems(distance-.1f,0);
                 Check(item.consumed,"visible letter missed on its line");
             }
-            Check(guide[word]==distance&&distance<RaceWorld.LapLength,"word completion guide");
+            Check(guide[word]==distance&&Mathf.FloorToInt(distance/lap)==word,"one word per lap");
+            Checkpoint(distance+1000,0);
+            Check(!World.Items.Exists(o=>o.kind=="letter"),"another word appeared on the same lap");
         }
-        Check(Status.lettersTotal==16,"all three words in one lap");
-        Debug.Log("COLLECTION PASS seed 1911, word ends at "+string.Join(", ",guide)+" m");
+        Check(Status.lettersTotal==16,"all letters in three laps");
+        Checkpoint(lap*3+1500,0);Check(!World.Items.Exists(o=>o.kind=="letter"),"completed collection repeated");
+
+        StartRace("{\"mode\":\"normal\",\"seed\":1911,\"collectedLetters\":4}");
+        Checkpoint(2000,0);Check(!World.Items.Exists(o=>o.kind=="letter"),"restart unlocked the second word on lap one");
+        Checkpoint(lap+2000,0);Check(World.Items.Exists(o=>o.character=="С"),"second word after restart");
+        StartRace("{\"mode\":\"normal\",\"seed\":1911,\"collectedLetters\":9}");
+        Checkpoint(lap+4000,0);Check(!World.Items.Exists(o=>o.kind=="letter"),"third word before lap three");
+        Checkpoint(lap*2+4000,0);Check(World.Items.Exists(o=>o.character=="А"),"preserved partial third word");
+
+        StartRace("{\"mode\":\"normal\",\"seed\":1911,\"collectedLetters\":3}");
+        Checkpoint(6003,4);CheckItems(5999.9f,4);
+        Check(Status.lettersTotal==3&&World.LetterDistance==7003,"missed letter retry");
+        Checkpoint(7003,4);Check(World.Items.Exists(o=>o.character=="O"),"rescheduled letter is on the slope");
+        // Resume contact processing in the runout just before a lap boundary,
+        // as after a helmet rescue that carried the rider beyond a pending letter.
+        Checkpoint(lap-2,4);CheckItems(lap-2.1f,4);
+        float last=lap+998;
+        Check(World.LetterDistance==last,"overdue letter did not move to the new lap");
+        Checkpoint(last,0);
+        Check(World.Items.Exists(o=>o.character=="O"),"missed final letter did not retry across lap boundary");
+        CheckItems(last-.1f,0);Check(Status.lettersTotal==4,"late word completion");
+        Checkpoint(lap+2000,0);Check(!World.Items.Exists(o=>o.kind=="letter"),"two words available on catch-up lap");
+        Checkpoint(lap*2+2000,0);Check(World.Items.Exists(o=>o.character=="С"),"next word after catch-up lap");
+        Debug.Log("COLLECTION PASS seed 1911, words at "+string.Join(", ",guide)+" m; misses, delayed completion and resumed collection passed");
+    }
+    void VerifyMenuCrate(){
+        Menu();SetGiftCrate("{\"label\":\"333 шт.\",\"fill\":1,\"visible\":true}");RenderMenu(0);
+        Check(paintedCount=="333 шт."&&crateLetterMesh.vertexCount==24&&crateInk.mainTexture,"digits, Cyrillic and dot on the crate");
+        Check(crateFruitMesh.GetIndexCount(0)==allCrateFruit.indexCount/20,"first fruit on the crate floor");
+        var floor=World.SampleGround(0,0);
+        Check(Mathf.Abs(giftCrate.position.y-floor.y)<.001f,"crate planted at boot level");
+        var sign=View.WorldToViewportPoint(crateLabel.position);
+        Check(sign.x>.5f&&sign.x<.99f&&sign.y>.05f&&sign.y<.95f,"crate label outside menu camera");
+        SetGiftCrate("{\"label\":\"10 030 шт.\",\"fill\":10,\"visible\":true}");
+        Check(crateFruitMesh.GetIndexCount(0)==allCrateFruit.indexCount,"crate full at gift goal");
+        StartRace("{\"mode\":\"normal\",\"seed\":1911}");Check(!giftCrate.gameObject.activeSelf,"crate visible on race course");
+        Menu();Check(giftCrate.gameObject.activeSelf&&paintedCount=="10 030 шт.","crate on return to menu");
     }
     string VerifyGroundPickups(){
         var measured=new List<string>();
@@ -454,7 +494,7 @@ public partial class MountainRace {
             MenuSpin(31);var dragged=MenuActor.localRotation;Check(Quaternion.Angle(front,dragged)>15,"menu rotation");
             EndMenuSpin();RenderMenu(1f/60);Check(Quaternion.Angle(MenuActor.localRotation,dragged)>1,"menu rotation inertia");
             ChooseHero("bear");Check(Quaternion.Angle(front,MenuActor.localRotation)<2,"new hero starts facing the camera");
-            report.Add("menu drag, inertia and hero reset");
+            VerifyMenuCrate();report.Add("menu drag, inertia, hero reset and grounded gift crate");
             report.Add(VerifySledSeat("bear"));report.Add(VerifySledSeat("owl"));
             foreach(var vehicle in new[]{"tubing","sled"})foreach(var rider in new[]{"owl","bear"})
                 report.Add(VerifyBonusJump(vehicle,rider));

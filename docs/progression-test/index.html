@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#183c56">
   <title>Белая Сова · Спуск</title>
   <link rel="icon" type="image/jpeg" href="art/av_owl.jpg">
-  <link rel="stylesheet" href="race.css?v=06eb9962d4e8">
+  <link rel="stylesheet" href="race.css?v=c8bbe2a97b53">
   <script defer src="vendor/telegram-web-app.js?v=e999954b603b"></script>
   <script defer src="release.js?v=3296100ede46"></script><script defer src="save.js?v=afb7519fa543"></script><script defer src="equipment.js?v=35351a2f1975"></script>
-  <script defer src="mountain-downloads.js?v=cf9286e1c47c"></script><script defer src="race.js?v=6bcaed83d829"></script>
+  <script defer src="mountain-downloads.js?v=cf9286e1c47c"></script><script defer src="race.js?v=55a3cbf6cce1"></script>
   <script async src="mountain-audio.js?v=4a1e7fcd87e4"></script>
   <!-- test-build --><script async src="mountain-metrics.js?v=2c1afe0401dc"></script><!-- /test-build -->
 </head>
@@ -20,10 +20,7 @@
       <button class="record-pill" data-panel="top" aria-label="Рейтинг и личный рекорд"><span aria-hidden="true">🏆</span><strong id="best">0</strong><small id="menuRank"></small></button>
       <span class="wallet-pill" aria-label="Мандарины в кошельке"><span aria-hidden="true">🍊</span><strong id="bank">0</strong></span>
       <button class="settings-key" data-panel="settings" aria-label="Настройки">⚙</button>
-      <div id="giftCrate" role="progressbar" aria-label="Мандарины к сезонному подарку" aria-valuemin="0">
-        <span class="crate-art" aria-hidden="true"></span>
-        <span class="crate-caption"><small id="crateTitle">К подарку</small><b id="crateCount">…</b></span>
-      </div>
+      <output id="giftCrate" aria-label="Ящик мандаринов к сезонному подарку">…</output>
     </header>
     <section id="loading" class="sheet" aria-live="polite">
       <h2>Готовим склон</h2><p id="loadText">Открываем игру…</p>
@@ -107,9 +104,9 @@
     clearTimeout(shellTimer);
     if(!window.MountainShell){delayedPage();return;}
     MountainShell.boot({
-      loader:'Build/32bc3bfeabbca4ff9662a6c7c9b08871.loader.js', data:'Build/0e8cfd4ad7a58eda07987965d4620746.data.unityweb',
-      framework:'Build/75fd33702d5aece7e8bf825ef695bf8f.framework.js.unityweb', code:'Build/41de69824c389fdf46c1c93403ca38c6.wasm.unityweb',
-      sizes:{/* player bytes */data:17160964,code:6227801,framework:71612}
+      loader:'Build/3795a451b84f6e87bc8afe2cadba7099.loader.js', data:'Build/3f14bd49c0c2a338e0049ff0ce03a013.data.unityweb',
+      framework:'Build/5dc0220593217f3d97be394a462f053e.framework.js.unityweb', code:'Build/f1a2b95167b6366a65615ecfef72ae6c.wasm.unityweb',
+      sizes:{/* player bytes */data:17187854,code:6217522,framework:71634}
     });
   });
 </script></body></html>

@@ -118,7 +118,7 @@ public partial class MountainRace : MonoBehaviour {
         Status=new State{hero=hero,mode=settings.mode,seed=settings.seed,
             phase=settings.mode=="review"?"review":"play",lettersTotal=Mathf.Clamp(settings.collectedLetters,0,16)};
         Status.helmets=(Status.mode=="normal"&&settings.helmets>0)?1:0;
-        helmetsIssued=Status.helmets;
+        helmetsIssued=Status.helmets;earliestNextWordLap=0;
         nextKitSpark=0;if(kitSparks)kitSparks.Clear();
         random=new System.Random(settings.seed);World.Configure(settings.seed,CourseMode);
         sensitivity=.35f+.11f*Mathf.Clamp(settings.sensitivity,1,10);

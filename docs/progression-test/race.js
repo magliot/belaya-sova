@@ -23,7 +23,7 @@
   let player,ready=false,snapshot=null,panel='',run=null,finger=null,noticeTimer,rankPeriod='all',topRequest=0,requestPause=false;
   const actions={stop:'остановиться у края',patrol:'вызвать патруль',witness:'назваться свидетелем',walk:'идти по обочине',look:'осмотреть склон',join:'вернуться на трассу'};
   let catalogData,modelIndex=-1,group='all',menuFinger=null,tapFinger=null;
-  let pendingStart=null,soundFailed=false,shopItem='',giftOffline=false;
+  let pendingStart=null,soundFailed=false,shopItem='',giftOffline=false,lastCrateDisplay='';
   const numberFormat=new Intl.NumberFormat('ru-RU');
   function sound(method,value){
     if(soundFailed)return;
@@ -60,18 +60,18 @@
     }
   }
   function updateGiftCrate(){
-    const d=profile.data,goal=MountainSaves.giftGoal,crate=$('giftCrate');
+    const d=profile.data,goal=MountainSaves.giftGoal;
     const browserGuest=release.channel==='production'&&!app;
     const usesServer=release.channel==='production'||!!release.previewBoard;
     const credit=browserGuest?0:usesServer?d.confirmedGift:d.seasonGift;
-    const value=credit===null?null:Math.min(credit,goal);
-    const title=browserGuest?'Подарки в Telegram':d.giftIssued?'Подарок выдан':value===goal?'Подарок заработан':value===null&&giftOffline?'Ожидает связи':'К подарку';
-    const frame=value===goal?10:value>0?1+Math.floor(value*9/goal):0;
-    crate.style.setProperty('--crate-position',(frame*10)+'%');
-    crate.setAttribute('aria-valuemax',goal);
-    if(value===null)crate.removeAttribute('aria-valuenow');else crate.setAttribute('aria-valuenow',value);
-    const amount=(value===null?'—':numberFormat.format(value))+' / '+numberFormat.format(goal);
-    crate.setAttribute('aria-valuetext',title+' · '+amount);setText('crateTitle',title);setText('crateCount',amount);
+    const title=browserGuest?'Подарки в Telegram':d.giftIssued?'Подарок выдан':credit>=goal?'Подарок заработан':credit==null&&giftOffline?'Ожидает связи':'К подарку';
+    const fill=credit>=goal?10:credit>0?1+Math.floor(credit*9/goal):0;
+    const label=credit==null?'…':numberFormat.format(credit)+' шт.';
+    setText('giftCrate',title+' · '+label);
+    const display=JSON.stringify({label,fill,visible:!panel});
+    if(ready&&player&&display!==lastCrateDisplay){
+      lastCrateDisplay=display;command('SetGiftCrate',display);
+    }
   }
   function backUI(){
     if(!app?.isVersionAtLeast?.('6.1'))return;
@@ -481,18 +481,19 @@
       const info=document.createElement('p');
       info.textContent='Круг длится '+numberFormat.format(lapLength()/1000)+' км. После Free Ride снова начинается учебный склон. Можно ехать сколько угодно кругов до падения без каски.';
       const guide=document.createElement('p');
-      guide.textContent='Метки ниже показывают, где можно закончить каждое слово за один спуск с пустой коллекцией. Если пропустишь букву, она появится снова примерно через 1 км. Найденные буквы сохраняются между заездами.';
+      const complete=MountainSaves.words.every((word,i)=>d.coll.filter(c=>c.w===i).length===word.length);
+      guide.textContent=complete?'Все три слова собраны. Можно продолжать спуск и набирать очки.':'На круге собираешь одно слово. Следующее появится на новом круге. Пропущенная буква вернётся примерно через 1 км. Буквы сохраняются между заездами. Под каждым словом указано место последней буквы при сборе без пропусков.';
       body.append(info,guide);
       for(const [i,word] of MountainSaves.words.entries()){
         const got=d.coll.filter(c=>c.w===i),open=i===0||d.coll.filter(c=>c.w===i-1).length>=MountainSaves.words[i-1].length;
         const row=document.createElement('div');row.className='letter-row';row.setAttribute('aria-label',word);
         [...word].forEach((letter,n)=>{const mark=document.createElement('abbr'),entry=got.find(v=>v.i===n);
           mark.textContent=letter;if(entry){mark.className='found';mark.title=entry.date+' · '+entry.dist+' м';}row.append(mark);});
-        body.append(row,stat(got.length===word.length?'Слово собрано':open?'Буквы на склоне':'После слова «'+MountainSaves.words[i-1]+'»',got.length+' / '+word.length));
+        body.append(row,stat(got.length===word.length?'Слово собрано':open?'Слово открыто':'После слова «'+MountainSaves.words[i-1]+'»',got.length+' / '+word.length));
         const end=snapshot.wordFinishMetres?.[i];
         if(end){
           const route=document.createElement('p');route.className='word-route';
-          route.textContent='Круг '+(1+Math.floor(end/lapLength()))+' · около '+numberFormat.format(end/1000)+' км · '+stages[Math.floor(end/snapshot.stageLength)%stages.length];
+          route.textContent='Круг '+(1+Math.floor(end/lapLength()))+' · '+numberFormat.format((end%lapLength())/1000)+' км от начала круга · '+stages[Math.floor(end/snapshot.stageLength)%stages.length];
           body.append(route);
         }
         if(got.length){
