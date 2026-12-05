@@ -31,7 +31,7 @@ const clock=class extends Date{static now(){return now;}};
 const ctx=vm.createContext({console,Date:clock,SpreadsheetApp:{getActiveSpreadsheet:()=>book},
   Utilities:{computeHmacSha256Signature:(msg,key)=>Array.from(createHmac('sha256',key).update(msg).digest())},
   LockService:{getScriptLock:()=>({waitLock(){assert.equal(locks++,0);},releaseLock(){assert.equal(--locks,0);}})},
-  PropertiesService:{getScriptProperties:()=>({getProperties:()=>({BOT_TOKEN:'isolated-unit-fixture'}),getProperty:k=>properties.get(k),setProperty:(k,v)=>properties.set(k,v)})},
+  PropertiesService:{getScriptProperties:()=>({getProperties:()=>({BOT_TOKEN:'isolated-unit-fixture',...Object.fromEntries(properties)}),getProperty:k=>properties.get(k),setProperty:(k,v)=>properties.set(k,v),deleteProperty:k=>properties.delete(k)})},
   ContentService:{MimeType:{JSON:'json'},createTextOutput:text=>({setMimeType:()=>JSON.parse(text)})}});
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../server/apps-script/Code.gs'),'utf8'),ctx);
 const season=ctx.doGet().season,me={id:571,first_name:'Тест'},rival={id:891,first_name:'Другой'};
@@ -99,7 +99,7 @@ assert.equal(archive.rows[1][3],1420);assert.equal(retired.rows[1][4],120);asser
 console.log('Season server PASS: archive, training 0, forest +30, cumulative score, delayed duplicate, one gift at 10k and after 20k, two paid entries across devices, verified feathers');
 const replies=[];
 ctx.tg=(method,body)=>{replies.push({method,body});return {ok:true};};
-assert.equal(ctx.doGet().apiRevision,'30b-release');
+assert.equal(ctx.doGet().apiRevision,'05dec-support-gift');
 const emptyUpdate=ctx.doPost({postData:{contents:JSON.stringify({update_id:0})}});
 assert.equal(emptyUpdate.error,'unsupported action');
 assert.equal(replies.length,0);
@@ -111,3 +111,41 @@ assert.ok(replies[0].body.reply_markup.inline_keyboard.length);
 assert.equal(ctx.configuredOwner(),'');
 assert.ok(ctx.leaderboard(me,'all').rows.every(row=>!Object.hasOwn(row,'id')));
 console.log('Apps Script VM PASS · public ingress, polling /start, unconfigured owner and private leaderboard identifiers');
+const owner=965;
+properties.set('BOT_OWNER_ID', String(owner));
+ctx.Utilities.formatDate=d=>d.toISOString();
+let attempt=true;
+ctx.tg=(method,body)=>{
+  replies.push({method,body});
+  if(attempt && (String(body.text||'').includes('#ПервыйПодарок') || method==='copyMessage'))
+    return {ok:false,error_code:429};
+  return {ok:true,result:{message_id:1234}};
+};
+const supportSample={update_id:78,message:{chat:{type:'private',id:me.id},from:me,message_id:310,photo:[{}]}};
+const initial=replies.length;
+ctx.handleUpdate({...supportSample,message:{...supportSample.message,chat:{type:'group',id:-1}}});
+ctx.handleUpdate({...supportSample,message:{...supportSample.message,from:{...me,is_bot:true}}});
+assert(!properties.has('SUPPORT_QUEUE_78'));
+ctx.handleUpdate(supportSample);ctx.handleUpdate(supportSample);
+ctx.deliverOwnerUpdates();
+assert.equal(replies.filter(r=>r.method==='copyMessage').length,1);
+assert(properties.has('SUPPORT_QUEUE_78'));
+attempt=false;now+=180000;ctx.deliverOwnerUpdates();ctx.deliverOwnerUpdates();
+assert(!properties.has('SUPPORT_QUEUE_78'));
+const messages=replies.slice(initial),gifts=messages.filter(r=>r.body.text?.includes('#ПервыйПодарок'));
+assert.equal(gifts.length,2); // failed delivery, successful retry, then silence
+assert(gifts.every(r=>r.body.chat_id===owner&&r.body.text.includes('ID '+me.id)));
+const headers=messages.filter(r=>r.body.text?.includes('#Поддержка'));
+assert.equal(headers.length,1);assert.equal(headers[0].body.chat_id,owner);
+assert(messages.filter(r=>r.method==='copyMessage').every(r=>r.body.chat_id===owner && r.body.from_chat_id===me.id && r.body.message_id===310));
+assert.equal(messages.filter(r=>r.body.text?.includes('доставлено организатору')&&r.body.chat_id===me.id).length,1);
+ctx.handleUpdate({update_id:79,message:{chat:{type:'private',id:me.id},from:me,message_id:311,text:'/start support'}});
+assert(replies.at(-1).body.text.includes('Поддержка игры'));assert(!properties.has('SUPPORT_QUEUE_79'));
+ctx.handleUpdate({update_id:80,message:{chat:{type:'private',id:me.id},from:me,message_id:312,text:'Телефон зависает в лесу'}});
+assert(properties.has('SUPPORT_QUEUE_80'));
+ctx.handleUpdate({update_id:81,message:{chat:{type:'private',id:me.id},from:me,message_id:313,text:'/gift'}});
+assert(!replies.at(-1).body.text.includes('Telegram ID'));
+ctx.handleUpdate({update_id:82,message:{chat:{type:'private',id:owner},from:{id:owner},message_id:314,text:'/gift'}});
+assert(replies.at(-1).body.text.includes('ID '+me.id));
+assert.equal(ctx.firstSeasonGift([{id:2,_row:2,gift_fruit:12000,gift_ready_at:new Date(10000)},{id:1,_row:3,gift_fruit:10000,gift_ready_at:new Date(5000)}]).id,1);
+console.log('PASS private support, retries, old winner recovery, first-only delivery, owner-only status');
