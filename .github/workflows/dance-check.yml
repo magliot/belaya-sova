@@ -29,6 +29,8 @@ jobs:
           node tools/check-unity-entry.cjs
           node tools/check-unity-platform.cjs
           node tools/check-unity-platform-catalog.cjs
+          node tools/check-crate-client.cjs
+          node tools/check-progression-apps-script.cjs
       - name: Install Chromium
         run: |
           npm install --prefix "$RUNNER_TEMP/unity-browser" --no-package-lock playwright
@@ -46,6 +48,7 @@ jobs:
           node tools/check-mountain-web.cjs http://127.0.0.1:8784/
           node tools/check-unity-platform-browser.cjs http://127.0.0.1:8784/unity-test/
           node tools/check-mountain-audio.cjs
+          node tools/check-crate-web.cjs http://127.0.0.1:8784/unity/
       - uses: actions/upload-artifact@v5
         if: always()
         with:
