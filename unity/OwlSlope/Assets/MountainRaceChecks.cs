@@ -179,7 +179,7 @@ public partial class MountainRace {
     }
     public string VerifySnowmen(){
         const int samples=100;
-        int hits=0,wide=0;
+        int directShots=0,directHits=0,dodges=0,dodgeShots=0,wide=0;
         for(int sample=0;sample<samples;sample++){
             Menu();ChooseHero(sample%2==0?"bear":"owl");
             StartRace("{\"mode\":\"normal\",\"seed\":"+(1911+sample)+"}");
@@ -188,22 +188,31 @@ public partial class MountainRace {
             Check(sender!=null,"first training snowman missing");
             Checkpoint(sender.distance-30,0);
             RaceItem shot=null;
-            if(sample%4==2)boost=2.5f;
+            Vector2 releaseAim=default;
+            float releaseHeight=0;
+            // Each hero rides straight in one group and swerves after release in the other.
+            bool evade=sample%4>=2;
+            if(sample%8==1||sample%8==6)boost=2.5f;
             for(int tick=0;tick<300&&Status.metres<sender.distance+3&&Status.phase=="play";tick++){
-                float aim=sample%3==0?0:sample%3==1?2.7f*Mathf.Sin(tick/30f+sample):Mathf.Lerp(-2,2,Mathf.PingPong(tick/40f,1));
+                float aim=evade&&shot!=null?(sample%2==0?6:-6):0;
                 DragSteer(aim/(27*sensitivity));
                 Advance(1f/60);
-                if(shot==null)shot=World.Items.Find(o=>o.kind=="ball"&&Mathf.Abs(o.originD-sender.originD)<.01f);
+                if(shot==null){
+                    shot=World.Items.Find(o=>o.kind=="ball"&&Mathf.Abs(o.originD-sender.originD)<.01f);
+                    if(shot!=null){releaseAim=shot.throwEnd;releaseHeight=shot.throwEndHeight;}
+                }else Check(shot.throwEnd.Equals(releaseAim)&&shot.throwEndHeight==releaseHeight,"snowball changed its aim in flight");
                 if(shot!=null&&shot.consumed)break;
             }
             Check(sender.threwSnowball&&shot!=null,"snowman did not throw for seed "+(1911+sample));
             if(Mathf.Abs(shot.throwAimOffset)>1)wide++;
+            else if(evade){dodgeShots++;if(!shot.judged)dodges++;}
+            else{directShots++;if(shot.judged)directHits++;}
             if(shot.judged){
-                hits++;
                 Check(snowPuffs&&snowPuffs.particleCount>0&&Status.helmets==0&&crashTimer==0&&fall==0&&wobble==0&&slow==0,"snowball did more than shower the rider");
             }
         }
-        Check(hits>=90&&hits<=99&&wide>0,"moving riders: "+hits+"/"+samples+" physical hits, "+wide+" deliberate misses");
+        Check(directShots>0&&directHits>=directShots*.9f,"straight riders: "+directHits+"/"+directShots+" hits");
+        Check(dodgeShots>0&&dodges>=dodgeShots*.8f&&wide>0,"deliberate turns: "+dodges+"/"+dodgeShots+" dodges");
         foreach(string mode in new[]{"sled","tubing"}){
             StartRace("{\"mode\":\""+mode+"\",\"seed\":1911}");
             SnowmanPiece first=null;
@@ -227,7 +236,7 @@ public partial class MountainRace {
                 Check(!first.pivot.gameObject.activeSelf,"fragments did not retire");RestartRide();
             }
         }
-        return "snowmen: "+hits+"/"+samples+" physical hits, "+wide+" deliberate misses; sled and tubing three textured pieces on impact and retry";
+        return "snowmen: "+directHits+"/"+directShots+" straight hits, "+dodges+"/"+dodgeShots+" dodges, "+wide+" deliberate misses; sled and tubing three textured pieces on impact and retry";
     }
     string VerifyBodyContacts(){
         foreach(string hero in new[]{"bear","owl"}){
