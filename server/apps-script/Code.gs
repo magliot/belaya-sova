@@ -21,7 +21,7 @@ const MAX_INITDATA_AGE = 7 * 24 * 3600; // сек: игру могут не за
 
 // ---------- вход ----------
 function doGet() {
-  return out({ ok: true, service: 'belaya-sova', apiRevision:'30b-release', season:SEASON, giftGoal:GIFT_GOAL, time: new Date().toISOString() });
+  return out({ ok: true, service: 'belaya-sova', apiRevision:'05dec-support-gift', season:SEASON, giftGoal:GIFT_GOAL, time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -372,18 +372,100 @@ function logSheet(msg) {
 }
 // ---------- бот без вебхука: Apps Script отвечает на POST перенаправлением 302, Telegram считает это ошибкой
 // и копит очередь. Поэтому сообщения бота забираем сами раз в минуту (триггер по времени).
+// Called by the minute trigger under the same lock as player writes.
+// gift_ready_at records the first crossing; later runs and gift issuance preserve it.
+function firstSeasonGift(players) {
+  return players.filter(p => p.gift_ready_at && Number(p.gift_fruit) >= GIFT_GOAL)
+    .sort((a,b) => new Date(a.gift_ready_at) - new Date(b.gift_ready_at) || a._row - b._row)[0];
+}
+function giftOwnerText(p) {
+  const name = p.username ? '@' + String(p.username).replace(/^@/,'') : String(p.name || 'Игрок');
+  return '🎁 #ПервыйПодарок · первый игрок сезона с 10 000 зачётных мандаринов\n' +
+    name + ' · Telegram ID ' + p.id + '\n' +
+    'Порог достигнут ' + Utilities.formatDate(new Date(p.gift_ready_at),'Asia/Sakhalin','dd.MM.yyyy HH:mm:ss') +
+    ' (Сахалин). Сейчас в ящике: ' + p.gift_fruit + '.\n' +
+    (p.gift_issued_at ? 'Выдача уже отмечена.' : 'После вручения отметь выдачу в таблице рекордов.');
+}
+function notifyFirstGift(owner) {
+  const sentKey = SEASON + '_first_gift_sent_' + owner;
+  if (getSetting(sentKey)) return;
+  const winner = firstSeasonGift(readPlayers());
+  if (!winner) return;
+  const sent = tg('sendMessage', {chat_id:Number(owner),text:giftOwnerText(winner)});
+  if (sent.ok) setSetting(sentKey, winner.id);
+}
+
+// Keep only references to private messages. The public leaderboard never reads this queue.
+const SUPPORT_PREFIX = 'SUPPORT_QUEUE_';
+function queueSupport(updateId, message) {
+  const props = PropertiesService.getScriptProperties();
+  const key = SUPPORT_PREFIX + updateId;
+  if (props.getProperty(key)) return;
+  props.setProperty(key, JSON.stringify({
+    chat:message.chat.id, message:message.message_id, label:playerName(message.from), attempts:0
+  }));
+}
+function deliverSupport(owner, now) {
+  const props = PropertiesService.getScriptProperties(), all = props.getProperties();
+  const jobs = Object.keys(all).filter(k => k.startsWith(SUPPORT_PREFIX))
+    .sort((a,b) => Number(a.slice(SUPPORT_PREFIX.length))-Number(b.slice(SUPPORT_PREFIX.length)));
+  let processed = 0;
+  for (const key of jobs) {
+    const job = JSON.parse(all[key]);
+    if (job.next > now) continue;
+    if (++processed > 4) break;
+    const number = key.slice(SUPPORT_PREFIX.length);
+    try {
+      if (!job.header) {
+        const sent = tg('sendMessage', {chat_id:Number(owner), text:
+          '🛠 #Поддержка · обращение №' + number + '\nОт: ' + job.label + ' · Telegram ID ' + job.chat});
+        if (!sent.ok) throw Error(sent.description || 'Уведомление не доставлено');
+        job.header = sent.result.message_id;
+        props.setProperty(key,JSON.stringify(job));
+      }
+      const copy = tg('copyMessage', {chat_id:Number(owner),from_chat_id:job.chat,message_id:job.message,
+        reply_parameters:{message_id:job.header,allow_sending_without_reply:true}});
+      if (!copy.ok) {
+        if (copy.error_code !== 400) throw Error(copy.description || 'Сообщение не доставлено');
+        // Telegram can refuse to copy a deleted or unsupported message.
+        const notice = tg('sendMessage',{chat_id:Number(owner),text:'Содержимое обращения №' + number +
+          ' скопировать не удалось. Игроку предложено отправить описание текстом.'});
+        if (!notice.ok) throw Error(notice.description || 'Ошибка доставки');
+      }
+      props.deleteProperty(key);
+      tg('sendMessage',{chat_id:job.chat,text:copy.ok ?
+        'Обращение №' + number + ' доставлено организатору.' :
+        'Telegram не передал содержимое. Отправь, пожалуйста, описание проблемы обычным сообщением.'});
+    } catch (e) {
+      // If the player closed the chat after delivery, do not resurrect that ticket.
+      if (props.getProperty(key)) {
+        job.attempts++;
+        job.next = now + Math.min(60, Math.pow(2,Math.min(job.attempts,6))) * 60000;
+        props.setProperty(key,JSON.stringify(job));
+      }
+      logSheet('Поддержка №' + number + ': ' + (e.message || e));
+    }
+  }
+}
+function deliverOwnerUpdates() {
+  const owner = configuredOwner();
+  if (!owner) return;
+  try { notifyFirstGift(owner); } catch (e) { logSheet('Первый подарок: ' + e.message); }
+  deliverSupport(owner, Date.now());
+}
+
 function pollUpdates() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return;
   try {
     let offset = Number(getSetting('offset') || 0);
     const r = tg('getUpdates', { offset: offset, timeout: 0, limit: 50, allowed_updates: ['message', 'my_chat_member'] });
-    if (!r.ok || !r.result) return;
-    r.result.forEach(function (u) {
-      try { handleUpdate(u); } catch (e) { logSheet('update ' + u.update_id + ': ' + (e && e.message || e)); }
+    if (r.ok && r.result) for (const u of r.result) {
+      try { handleUpdate(u); } catch (e) { logSheet('update ' + u.update_id + ': ' + (e.message || e)); break; }
       offset = u.update_id + 1;
       setSetting('offset', offset);
-    });
+    }
+    deliverOwnerUpdates();
   } finally { lock.releaseLock(); }
 }
 
@@ -415,6 +497,7 @@ function diag() {
     '\nПоследняя ошибка: ' + (r.last_error_message || 'нет') + (r.last_error_date ? ' (' + new Date(r.last_error_date * 1000) + ')' : ''));
 }
 const PLAY = { inline_keyboard: [[{ text: '⛷ Играть', url: GAME_LINK }]] };
+const PRIVATE_MENU = { inline_keyboard: [PLAY.inline_keyboard[0], [{text:'🛠 Поддержка',url:'https://t.me/belaya_sovabot?start=support'}]] };
 function postToChannel(text) {
   const owner=configuredOwner(),ch=getSetting('channel');
   if(!owner||owner!==getSetting('owner')||!ch)return;
@@ -434,9 +517,10 @@ function topText(period) {
 
 function handleUpdate(u) {
   const m = u.message;
-  if (m && m.chat && m.chat.type === 'private' && m.text) {
-    const cmd = m.text.trim().split(/[\s@]/)[0].toLowerCase();
-    const reply = function (text) { tg('sendMessage', { chat_id: m.chat.id, text: text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: PLAY }); };
+  if (m && m.chat && m.chat.type === 'private' && m.from && !m.from.is_bot) {
+    const text = (m.text || '').trim();
+    const cmd = text.split(/[\s@]/)[0].toLowerCase();
+    const reply = function (text) { tg('sendMessage', { chat_id: m.chat.id, text: text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: PRIVATE_MENU }); };
     if (cmd === '/top' || cmd === '/week') return reply('🏆 <b>Рекорды недели</b>\n\n' + topText('week'));
     if (cmd === '/alltime') return reply('🏆 <b>Очки сезона</b>\n\n' + topText('all'));
     if (cmd === '/channel') {
@@ -444,7 +528,19 @@ function handleUpdate(u) {
       if (owner && String(m.from.id) === owner) return reply(ch ? 'Рекорды отправляются в канал (id ' + ch + ').' : 'Канал не подключён.');
       return reply('Чтобы рекорды публиковались в канале, добавьте этого бота администратором канала (с правом публиковать сообщения).');
     }
-    return reply('⛷ <b>Белая Сова · Спуск</b>\n\nКатайся за Мишаню или Сову, проходи ворота, делай трюки и изучай 10 правил FIS. За 10 000 зачётных мандаринов можно получить один подарок за сезон.\n\n/top — рекорды недели\n/alltime — общий счёт сезона');
+    if (cmd === '/gift' && String(m.chat.id) === configuredOwner()) {
+      const first = firstSeasonGift(readPlayers());
+      return reply(first ? esc(giftOwnerText(first)) : 'Пока никто не набрал 10 000 зачётных мандаринов. Я напишу сюда, когда появится первый игрок.');
+    }
+    if ((cmd === '/support' && !/\s+\S/.test(text)) || /^\/start(?:@\w+)?\s+support$/i.test(text))
+      return reply('🛠 <b>Поддержка игры</b>\n\nОпиши проблему следующим сообщением. Можно приложить скриншот или видео. Если игра вылетает, укажи модель телефона и на каком участке это произошло. Сообщение получит организатор лично.');
+    if ((!cmd.startsWith('/') || cmd === '/support') &&
+        (text || m.photo || m.video || m.document || m.voice || m.audio || m.animation || m.video_note || m.sticker)) {
+      if (!Number.isSafeInteger(u.update_id) || !Number.isSafeInteger(m.message_id)) return;
+      queueSupport(u.update_id,m);
+      return;
+    }
+    return reply('⛷ <b>Белая Сова · Спуск</b>\n\nКатайся за Мишаню или Сову, проходи ворота, делай трюки и изучай 10 правил FIS. За 10 000 зачётных мандаринов можно получить один подарок за сезон.\n\n/top — рекорды недели\n/alltime — общий счёт сезона\n/support — написать организатору лично');
   }
   const cm = u.my_chat_member;
   if (cm && cm.chat && cm.chat.type === 'channel' && cm.from) {
