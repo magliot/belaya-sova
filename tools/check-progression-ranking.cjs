@@ -21,6 +21,6 @@ try{
   assert.deepEqual(result.rows.map(row=>[row.rank,row.score]),[[1,766],[2,566]]);
   assert.equal(result.me.rank,2);assert.equal(db.handle({action:'leaderboard'}).me,null);
   const long=start({...run,runId:'attempt.0004',dist:200414,score:200566,courseFruit:20,trainingFruit:17,dur:9130});now+=9131000;
-  assert.equal(db.handle(long).giftFruit,37);assert.equal(db.handle(long).collected,111);
+  assert.equal(db.handle(long).giftFruit,0);assert.equal(db.handle(long).collected,111);
   console.log('PASS seasonal cumulative score, weekly best, physical fruit, two players, training zero, signed start and retry');
 }finally{db.close();}

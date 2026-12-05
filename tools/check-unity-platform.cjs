@@ -71,7 +71,7 @@ async function main(){
   assert.equal(giftProfile.data.confirmedGift,null);
   giftProfile.confirmSeasonTotals({giftFruit:37,verifiedFeathers:3});
   giftProfile.finish('offline-score',{...run,metres:5001,coins:60,courseFruit:40,trainingFruit:20});
-  assert.equal(giftProfile.data.seasonGift,60);assert.equal(giftProfile.data.confirmedGift,37);
+  assert.equal(giftProfile.data.seasonGift,0);assert.equal(giftProfile.data.confirmedGift,37);
   assert(giftProfile.buy('helmets'));assert.equal(giftProfile.data.coins,10);assert.equal(giftProfile.data.confirmedGift,37);
   giftProfile.confirmSeasonTotals({giftFruit:10030,giftIssued:true});giftProfile.confirmSeasonTotals({giftFruit:37,giftIssued:false});
   assert.equal(giftProfile.data.confirmedGift,10030);assert(giftProfile.data.giftIssued);

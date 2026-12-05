@@ -15,6 +15,47 @@ public partial class MountainRace {
         if(CourseMode=="normal"&&RaceWorld.StageAt(metres)==3)speed=ParkPace(metres);
         World.Refresh(metres,Status.elapsed);BeginSteer();
     }
+    public string[] EditorCrateMarks()=>World.crate?.Saved();
+    public void VerifyCrateRace(){
+        foreach(string hero in new[]{"bear","owl"}){
+            Menu();ChooseHero(hero);StartRace("{\"mode\":\"crate\",\"crateLap\":1}");
+            int count=0;var caught=new List<RaceItem>();
+            foreach(float at in new float[]{0,4002}){
+                World.Refresh(at,Status.elapsed);
+                var fruit=World.Items.Find(o=>o.crateSlot>=0&&o.kind=="coin"&&!o.air&&o.originD>=at+4);
+                Check(fruit!=null,"missing training/forest crate fruit");
+                Checkpoint(fruit.originD-.5f,fruit.originX);Advance(.05f);
+                Check(fruit.consumed&&Status.crateFruit>count,"physical crate pickup "+at);
+                count=Status.crateFruit;caught.Add(fruit);
+            }
+            var saved=World.crate.Saved();Hit("rock");for(int i=0;i<32;i++)Advance(.06f);
+            Check(Status.phase=="over","forest fall");
+            Menu();StartRace(JsonUtility.ToJson(new Settings{mode="crate",crateLap=1,crateMarks=saved}));
+            Check(Status.metres==0,"retry starts at training");
+            foreach(var o in caught){World.Refresh(o.originD,0);
+                Check(!World.Items.Exists(v=>v.crateSlot==o.crateSlot),"collected fruit returned");}
+            Checkpoint(RaceWorld.LapLength-1,0);Hit("rock");for(int i=0;i<32;i++)Advance(.06f);
+            Check(Status.phase=="over","fall unlocked next circle");
+            RestartRide();Checkpoint(RaceWorld.LapLength-1,0);Advance(.15f);
+            Check(Status.phase=="finish"&&Status.metres==RaceWorld.LapLength,"last crossing");
+            foreach(int lap in new[]{2,5}){
+                Menu();ChooseHero(hero);StartRace(JsonUtility.ToJson(new Settings{mode="crate",crateLap=lap,crateMarks=saved}));
+                float origin=World.crate.origin;
+                Check(Status.metres==origin,"wrong selected lap");
+                World.Refresh(origin+32080,0);
+                Check(World.TryFreeRideGap(origin+32080,out var gap),"missing Free Ride cut");
+                Checkpoint(gap.lipD-2,gap.lane);speed=World.FreeRidePace(gap.lipD)*CrateCourse.Pace(lap);
+                bool trick=false,flown=false;
+                for(int i=0;i<260&&Status.phase=="play"&&Status.metres<gap.endD+6;i++){
+                    if(airborne){flown=true;if(!trick&&airTime>.14f){AirTrick("tap");trick=trickProgress>=0;}}
+                    Advance(1f/60);
+                }
+                Check(flown&&trick&&Status.metres>=gap.endD&&!freeRideFalling&&Status.phase=="play","fast Free Ride landing "+hero+" lap "+lap);
+            }
+            Debug.Log("CRATE RIDE PASS "+hero+" seed 1911, training and forest "+count+" unique, replay empty, finish/fall, Free Ride +8% and +16%");
+        }
+        Menu();
+    }
     void VerifyParkTempo(){
         foreach(string hero in new[]{"owl","bear"})foreach(int lap in new[]{0,1})foreach(int row in new[]{0,1,2})
         foreach(float tapAt in row==2?new[]{.12f,.50f}:new[]{.12f}){

@@ -38,7 +38,7 @@ public partial class MountainRace {
         if(StepFisStop(dt,keyboard,drawWorld))return;
         float previousSpeed=speed;
         float grade=.29f+.22f*Mathf.Sin(d/42)+.09f*Mathf.Sin(d/17+1);
-        baseSpeed=Mathf.Min(230+d*.085f,560)*(.8f+.7f*grade)*StageSpeed[stage]*(d>=RaceWorld.LapLength?1.08f:1)*1.1f/20;
+        baseSpeed=Mathf.Min(230+(d-(World.crate?.origin??0))*.085f,560)*(.8f+.7f*grade)*StageSpeed[stage]*(d>=RaceWorld.LapLength?1.08f:1)*1.1f/20;
         float offTrail=stage==2&&!airborne?World.MogulRoughness(d,lane):0;
         if(stage==2)baseSpeed*=1-.13f*offTrail;
         if(BonusMode)baseSpeed=BonusSpeed(s.elapsed);
@@ -46,6 +46,10 @@ public partial class MountainRace {
         if(freeRide)baseSpeed=World.FreeRidePace(d);
         bool snowpark=stage==3&&!BonusMode;
         if(snowpark)baseSpeed=ParkPace(d);
+        if(CrateRide){
+            float oldVisitBonus=!freeRide&&d>=RaceWorld.LapLength?1.08f:1;
+            baseSpeed=baseSpeed/oldVisitBonus*CrateCourse.Pace(s.crateLap);
+        }
         float targetSpeed=baseSpeed*(boost>0?(BonusMode?BonusBoost:1.65f):1)*(slow>0?.62f:1)*(fall>0?FallSlow():1);
         if(airborne&&parkFlight){
             // No ground traction in the air. Finishing a trick or losing coffee cannot brake a flying rider.
@@ -55,7 +59,7 @@ public partial class MountainRace {
         }else if(snowpark){
             targetSpeed=Mathf.Min(targetSpeed,37)*(1-.035f*StepBlend(rampPhase));
             speed=Mathf.MoveTowards(speed,targetSpeed,(speed>targetSpeed?9:KitAcceleration(6))*dt);
-        }else if(s.mode=="normal"&&d>40&&fall<=0){
+        }else if(CourseMode=="normal"&&d-(World.crate?.origin??0)>40&&fall<=0){
             // Everyone leaves the start at the same pace. The deck gains speed sooner on a steep line.
             if(Fireboard)targetSpeed*=1+.10f*Mathf.InverseLerp(.16f,.55f,grade);
             float acceleration=KitAcceleration(8);
@@ -95,12 +99,14 @@ public partial class MountainRace {
         if(edgeReturn){float t=Mathf.Clamp01((1-fall/FallTime)*1.7f);lane=Mathf.Lerp(edgeOrigin,0,StepBlend(t));dragTarget=lane;if(t>=1)edgeReturn=false;}
         float next=d+speed*dt;
         if(airborne&&parkFlight)next=flightStart+speed*(airTime+dt);
+        if(CrateRide)next=Mathf.Min(next,World.crate.origin+RaceWorld.LapLength);
         s.metres=next;
         TickAir(dt,d,oldLane);
         World.SetThrowTarget(lane,speed,velocity+slip,Altitude);
         World.Refresh(s.metres,s.elapsed,lane,drawWorld);
         if(crashTimer<=0)CheckItems(d,oldLane);
-        if(s.phase!="play"||crashTimer>0)return;
+        if(s.phase!="play"||crashTimer>0||freeRideFalling)return;
+        if(CrateRide&&s.metres>=World.crate.origin+RaceWorld.LapLength){Finish(true,"Финиш Free Ride");return;}
         TickTimers(dt);
         if(!BonusMode&&!freeRide){TickChallenge();FisHints(d,s.metres);}
         if(BonusMode&&s.elapsed>=BonusSeconds)Finish(true,s.mode=="tubing"?"Финиш у бухты!":"Снежная доставка завершена!");

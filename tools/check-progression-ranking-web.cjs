@@ -41,7 +41,7 @@ async function main(){
         assert.equal(s.score,sum);assert.equal(await page.locator('#breakdown .stat').count(),5);
         await page.waitForFunction(()=>document.querySelector('#rankStatus').textContent.includes('Место #'),null,{timeout:35000});
         const receipt=await page.locator('#rankStatus').innerText();
-        assert(receipt.includes('к подарку +0')&&s.courseFruit===0&&s.trainingFruit===s.coins);
+        assert(receipt.includes('в ящике 0')&&s.courseFruit===0&&s.trainingFruit===s.coins);
         await page.screenshot({path:path.join(evidence,hero+'-result.png')});
         await page.locator('#exitResult').tap();await page.locator('#play').waitFor();
         assert.equal(Number(await page.locator('#bank').innerText()),s.coins);

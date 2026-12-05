@@ -7,11 +7,12 @@
   <meta name="theme-color" content="#183c56">
   <title>Белая Сова · Спуск</title>
   <link rel="icon" type="image/jpeg" href="art/av_owl.jpg">
-  <link rel="stylesheet" href="race.css?v=c8bbe2a97b53">
+  <link rel="stylesheet" href="race.css?v=aff1fbe257e9">
   <script defer src="vendor/telegram-web-app.js?v=e999954b603b"></script>
-  <script defer src="../unity/release.js?v=a4c26d9bd7f8"></script><script defer src="save.js?v=afb7519fa543"></script><script defer src="equipment.js?v=35351a2f1975"></script>
-  <script defer src="mountain-downloads.js?v=cf9286e1c47c"></script><script defer src="race.js?v=55a3cbf6cce1"></script>
-  <script async src="mountain-audio.js?v=4a1e7fcd87e4"></script>
+  <script defer src="../unity/release.js?v=a4c26d9bd7f8"></script><script defer src="save.js?v=93d9a2a37b95"></script><script defer src="equipment.js?v=35351a2f1975"></script>
+  <script defer src="crate-data.js?v=08efc9b459e3"></script><script defer src="crate-map.js?v=9a50716423a5"></script><script defer src="crate-race.js?v=171ece63364c"></script>
+  <script defer src="mountain-downloads.js?v=cf9286e1c47c"></script><script defer src="race.js?v=bc5d30913662"></script>
+  <script async src="mountain-audio.js?v=f901b9178e58"></script>
 </head>
 <body><main id="app">
   <canvas id="slope" aria-label="Горнолыжная трасса" tabindex="0"></canvas>
@@ -32,7 +33,7 @@
         <button data-hero="bear" aria-pressed="false"><img src="art/av_bear.jpg" alt=""><span>Мишаня<small>Лыжи · сносит сугробы</small></span></button>
         <button data-hero="owl" aria-pressed="false"><img src="art/av_owl.jpg" alt=""><span>Сова<small>Сноуборд · долго парит</small></span></button>
       </div>
-      <div class="row start-row"><button id="play" class="primary" data-mode="normal">Поехали! <span aria-hidden="true">➜</span></button></div>
+      <div class="row start-row"><button id="play" class="primary" data-mode="normal">Поехали! <span aria-hidden="true">➜</span></button><button id="crateEntry" data-panel="crate">Гонка за ящиком</button></div>
       <nav class="utilities" aria-label="Разделы игры">
         <button data-panel="missions"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m8 12 2 2 5-5m-7 8h7"/></svg>Задания</button><button data-panel="collection"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="15" height="15" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12m-10-7 1.1 2.2 2.4.4-1.7 1.6.4 2.4-2.2-1.1-2.1 1.1.4-2.4-1.8-1.6 2.4-.4z"/></svg>Коллекция</button>
         <button data-panel="shop"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19 15 4q1-1.5 2-.8t-.1 2.4L6 20q-2 2-3 .2m6 .8L20 6q1-1.4 2-.6M5 4l11 16m-3-1 4-3M3 6l3-2"/></svg>Магазин</button><button data-panel="bonuses"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h18v4H3zm2 4v8h14v-8M12 9v12"/><path d="M12 9C9 9 6 8 6 5.8 6 3.4 10 3 12 9Zm0 0c3 0 6-1 6-3.2C18 3.4 14 3 12 9Z"/></svg>Бонусы</button>
@@ -91,9 +92,9 @@
     clearTimeout(shellTimer);
     if(!window.MountainShell){delayedPage();return;}
     MountainShell.boot({
-      loader:'Build/3795a451b84f6e87bc8afe2cadba7099.loader.js', data:'Build/3f14bd49c0c2a338e0049ff0ce03a013.data.unityweb',
-      framework:'Build/5dc0220593217f3d97be394a462f053e.framework.js.unityweb', code:'Build/f1a2b95167b6366a65615ecfef72ae6c.wasm.unityweb',
-      sizes:{/* player bytes */data:17187854,code:6217522,framework:71634}
+      loader:'Build/09e52755ec7d43e5f85c77601d34c844.loader.js', data:'Build/63e096c59fbc1a4248557fe77c4ad52f.data.unityweb',
+      framework:'Build/8971286e48b8aec2c81ffd43cb8ccf7a.framework.js.unityweb', code:'Build/29f8ded0ea88c86c3bfbe8b22aacdf27.wasm.unityweb',
+      sizes:{/* player bytes */data:17288352,code:6223243,framework:71716}
     });
   });
 </script></body></html>

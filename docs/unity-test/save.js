@@ -15,7 +15,7 @@
   }
   const ranked=s=>s.mode==='normal'&&s.phase==='over'&&s.rankedResult===true;
   const season='2026-11-30-release',profileVersion=2,giftGoal=10000;
-  const giftCredit=s=>ranked(s)&&s.metres>=4000?count(s.courseFruit)+Math.min(count(s.trainingFruit),count(s.courseFruit)):0;
+  const giftCredit=s=>s.mode==='crate'?count(s.crateFruit):0;
   const missions=[
     ['gates','Ворота','gates',[12,25,40,60]],['combo','Ворота подряд','maxCombo',[6,12,20,30]],
     ['coins','Мандарины','coins',[25,50,90,140]],['dist','Метры','metres',[400,900,1600,2500]],
@@ -31,7 +31,7 @@
   defaults.ownedGear=[];defaults.tuning={fireboard:0,carveSkis:0,orangeHelmet:0,pinkGoggles:0};
   defaults.payments={};defaults.ticketUses={};defaults.confirmedUses=0;defaults.season=season;
   defaults.seasonScore=0;defaults.seasonCollected=0;defaults.seasonGift=0;defaults.verifiedFeathers=0;
-  defaults.confirmedGift=null;defaults.giftIssued=false;
+  defaults.cratePaid=0;defaults.cratePlumes=0;defaults.confirmedGift=null;defaults.giftIssued=false;
   const clone=v=>JSON.parse(JSON.stringify(v));
   const count=v=>Number.isFinite(v)?Math.max(0,Math.floor(v)):0;
   function weekStart(ms){
@@ -46,6 +46,7 @@
     for(const k of ['coins','mag','boost','helmets','mdone'])d[k]=count(raw[k]);
     if(raw.season===season)for(const k of ['best','seasonScore','seasonCollected','seasonGift','verifiedFeathers'])d[k]=count(raw[k]);
     if(raw.season===season){
+      d.cratePaid=count(raw.cratePaid);d.cratePlumes=count(raw.cratePlumes);
       if(Number.isSafeInteger(raw.confirmedGift)&&raw.confirmedGift>=0)d.confirmedGift=raw.confirmedGift;
       d.giftIssued=raw.giftIssued===true;
     }
@@ -134,6 +135,9 @@
       const merged=clean(previous?.data);
       if(localSnapshot&&valid(remote)){
         const other=clean((previous===remote?localSnapshot:remote).data);
+        merged.coins+=Math.max(0,other.cratePaid-merged.cratePaid);
+        merged.cratePaid=Math.max(other.cratePaid,merged.cratePaid);
+        merged.cratePlumes=Math.max(other.cratePlumes,merged.cratePlumes);
         for(const [kit,[hero,slot]] of Object.entries(items)){
           if(!other.ownedGear.includes(kit))continue;
           if(!merged.ownedGear.includes(kit)){
@@ -149,13 +153,14 @@
         merged.giftIssued=merged.giftIssued||other.giftIssued;
         merged.meet.feathers=Math.max(merged.meet.feathers,other.meet.feathers);
       }
+      const cloudCratePaid=merged.cratePaid;
       if(changed){
         record.updated=Math.max(record.updated,(previous?.updated||0)+1);
         // A slow Telegram callback must preserve edits already made during this session.
         const known=new Set(merged.ownedGear);
         for(const k of edited)if(k in defaults){
           if(k==='best')merged.best=Math.max(record.data.best,merged.best);
-          else if(k==='confirmedUses'||k==='verifiedFeathers'||k==='confirmedGift')merged[k]=Math.max(record.data[k],merged[k]);
+          else if(k==='cratePaid'||k==='cratePlumes'||k==='confirmedUses'||k==='verifiedFeathers'||k==='confirmedGift')merged[k]=Math.max(record.data[k],merged[k]);
           else if(k==='giftIssued')merged[k]=merged[k]||record.data[k];
           else if(k==='meet'){
             for(const name of ['prizeFeather','goldenOwl'])if(record.data.meet[name])merged.meet[name]=true;
@@ -172,7 +177,8 @@
           else if(k==='coll'){
             for(const c of record.data.coll)if(!merged.coll.some(entry=>entry.w===c.w&&entry.i===c.i))merged.coll.push(c);
           }else if(['coins','helmets','mdone','boost','mag','seasonScore','seasonCollected','seasonGift'].includes(k)){
-            merged[k]=Math.max(0,merged[k]+record.data[k]-initial[k]);
+            const overlap=k==='coins'?Math.min(Math.max(0,record.data.cratePaid-initial.cratePaid),Math.max(0,cloudCratePaid-initial.cratePaid)):0;
+            merged[k]=Math.max(0,merged[k]+record.data[k]-initial[k]-overlap);
             if(k==='boost'||k==='mag')merged[k]=Math.min(5,merged[k]);
           }
           else merged[k]=record.data[k];
@@ -203,6 +209,15 @@
       get pendingScores(){return pendingScores;},
       savePending(scores){pendingScores=scores;put(queueKey,scores);},
       availableFeathers,
+      creditCrate(fruit,feathers,official){
+        const d=record.data,coins=Math.max(0,fruit-d.cratePaid),plumes=Math.max(0,feathers-d.cratePlumes);
+        if(coins||plumes){
+          d.coins+=coins;d.cratePaid+=coins;d.cratePlumes+=plumes;d.meet.feathers+=plumes;
+          if(!official)d.seasonGift+=coins;
+          commit(['coins','cratePaid','cratePlumes','meet','seasonGift']);
+        }
+        if(official)this.confirmSeasonTotals(official);
+      },
       confirmSeasonTotals(totals){
         const d=record.data,keys=[];
         if(Number.isSafeInteger(totals.verifiedFeathers)&&totals.verifiedFeathers>d.verifiedFeathers){
@@ -278,7 +293,7 @@
           if(count(stats[spec[2]])<m.n)return true;
           d.mdone++;return false;
         });
-        completeMissions(d);d.coins+=count(state.coins);
+        completeMissions(d);d.coins+=state.mode==='crate'?count(state.crevasseCoins):count(state.coins);
         if(ranked(state)){
           d.best=Math.max(d.best,count(state.score));
           d.seasonScore+=count(state.score);
@@ -287,7 +302,7 @@
         }
         d.meet.bestStage=Math.max(count(d.meet.bestStage),stats.stage);d.meet.gifts=count(d.meet.gifts)+count(state.gifts);
         d.meet.aidKits=count(d.meet.aidKits)+count(state.aidKits);
-        d.meet.feathers=count(d.meet.feathers)+count(state.feathers);d.meet.yeti=count(d.meet.yeti)+count(state.encounters);
+        d.meet.feathers=count(d.meet.feathers)+(state.mode==='crate'?0:count(state.feathers));d.meet.yeti=count(d.meet.yeti)+count(state.encounters);
         record.lastRun=id;
         record.recent=[...(record.recent||[]),id].slice(-32);
         if(ranked(state))record.rows.push({score:count(state.score),dist:count(state.metres),hero:state.hero,date:now()});
@@ -330,6 +345,7 @@
       return sending;
     }
     return {
+      call,
       async top(period){
         if(endpoint){
           const list=await call('leaderboard',{period});
@@ -339,6 +355,8 @@
           }
           return list;
         }
+        if(period==='crate'&&!endpoint){const giftFruit=profile.data.seasonGift;
+          const me={rank:1,score:giftFruit,giftFruit,giftGoal};return {rows:giftFruit?[{...me,name:'Мой ящик'}]:[],me,local:true};}
         if(period==='all'){
           const d=profile.data,me={rank:1,score:d.seasonScore,totalScore:d.seasonScore,collected:d.seasonCollected,giftFruit:d.seasonGift,giftGoal};
           return {rows:d.seasonScore?[{...me,name:'Мои заезды'}]:[],me:d.seasonScore?me:null,local:true};

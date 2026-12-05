@@ -9,6 +9,8 @@ public partial class MountainRace : MonoBehaviour {
         public string mode="normal",reviewRide="normal";
         public string equipment="standard",headgear="standard",inspect="";
         public bool ownedEquipment;
+        public int crateLap=1;
+        public string[] crateMarks;
         public int tuning,headTuning;
         public int seed=1911, sensitivity=4, helmets, boost, mag, collectedLetters;
         public bool showFisHints;
@@ -18,6 +20,7 @@ public partial class MountainRace : MonoBehaviour {
         public int seed,score,coins,helmets,stage,gates,tricks,rings,combo,maxCombo,polite,gifts,snowmen,
             feathers,encounters,letters,lettersTotal,speed,multiplier=1,eventId,grinds,horns,aidKits;
         public float metres,elapsed,engineNear,enginePan,boulderNear,blizzard,edge,boostSeconds,magnetSeconds;
+        public int crateLap,crateFruit;
         public int letterSide,bonusLocation,crevasseCoins,trainingFruit,courseFruit;
         public int[] wordFinishMetres;
         public int stageLength=RaceWorld.StageLength,tubingEnd=BonusDistanceLimit(false),sledEnd=BonusDistanceLimit(true);
@@ -59,7 +62,8 @@ public partial class MountainRace : MonoBehaviour {
     int rewardChain,challenge,challengeNeed,challengeBaseline,consecutiveGates,bestStage;
     bool challengeDone;
     float challengeClean;
-    string CourseMode=>Review?settings.reviewRide:Status.mode;
+    bool CrateRide=>Status.mode=="crate";
+    string CourseMode=>Review?settings.reviewRide:CrateRide?"normal":Status.mode;
     bool BonusMode=>CourseMode=="sled"||CourseMode=="tubing";
     const float BonusSeconds=75, BonusBoost=1.22f;
     static float BonusStartSpeed(bool motor)=>motor?26:23;
@@ -108,7 +112,7 @@ public partial class MountainRace : MonoBehaviour {
         if(!World)Initialize();
         var selected=String.IsNullOrEmpty(json)?new Settings():JsonUtility.FromJson<Settings>(json);
         if(selected==null)return;
-        switch(selected.mode){case "normal":case "tubing":case "sled":case "review":break;default:selected.mode="normal";break;}
+        switch(selected.mode){case "normal":case "crate":case "tubing":case "sled":case "review":break;default:selected.mode="normal";break;}
         switch(selected.reviewRide){case "tubing":case "sled":break;default:selected.reviewRide="normal";break;}
         settings=selected;ResetRun();
     }
@@ -117,20 +121,22 @@ public partial class MountainRace : MonoBehaviour {
         string hero=Status.hero;
         Status=new State{hero=hero,mode=settings.mode,seed=settings.seed,
             phase=settings.mode=="review"?"review":"play",lettersTotal=Mathf.Clamp(settings.collectedLetters,0,16)};
-        Status.helmets=(Status.mode=="normal"&&settings.helmets>0)?1:0;
+        var crate=CrateRide?new CrateCourse(settings.crateLap,settings.crateMarks):null;
+        if(crate!=null){Status.crateLap=crate.lap;Status.seed=CrateCourse.Seed;Status.metres=crate.origin;}
+        Status.helmets=(CourseMode=="normal"&&settings.helmets>0)?1:0;
         helmetsIssued=Status.helmets;earliestNextWordLap=0;
         nextKitSpark=0;if(kitSparks)kitSparks.Clear();
-        random=new System.Random(settings.seed);World.Configure(settings.seed,CourseMode);
+        random=new System.Random(Status.seed);World.Configure(Status.seed,CourseMode,crate);
         sensitivity=.35f+.11f*Mathf.Clamp(settings.sensitivity,1,10);
         lane=velocity=slip=angle=dragStart=dragTarget=0;edgeReturn=dragging=airborne=false;
-        speed=baseSpeed=BonusMode?BonusLaunch:12;travelYaw=World.HeadingAt(0);boost=magnet=slow=wobble=fall=0;
+        speed=baseSpeed=BonusMode?BonusLaunch:12;travelYaw=World.HeadingAt(Status.metres);boost=magnet=slow=wobble=fall=0;
         rampHeight=rampPhase=airTime=flightSpan=crashTimer=cleanStart=reviewRate=reviewLane=noticeUntil=0;
         parkFlight=trickLine=prizeLine=false;trickProgress=-1;touchedFeather=null;lastLanding=-10;lastClose=-10;
         ResetFreeRideInput();ResetJumpPoses();
         earnedRules.Clear();bonusPoints=flightTricks=rewardChain=consecutiveGates=0;lastReward=-100;
         ResetFis();
         bestStage=0;nextHud=0;reviewEffect="normal";SelectChallenge(0);
-        PrepareActors();ScheduleLetter(0,false);World.Refresh(0,0);RenderRace(0,true);
+        PrepareActors();ScheduleLetter(Status.metres,false);World.Refresh(Status.metres,0);RenderRace(0,true);
         Cue("start");Publish();
     }
     public void BeginSteer(){if(Status.phase=="play"){dragging=true;dragTarget=dragStart=lane;}}
@@ -231,7 +237,7 @@ public partial class MountainRace : MonoBehaviour {
     }
     void Publish(){
         RefreshFisAction();
-        Status.scoreDistance=Mathf.FloorToInt(Status.metres);
+        Status.scoreDistance=Mathf.FloorToInt(Status.metres-(World?.crate?.origin??0));
         Status.scoreFruit=3*Status.coins;
         Status.scoreGates=8*Status.gates;
         Status.scoreRings=14*Status.rings;

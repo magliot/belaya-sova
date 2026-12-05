@@ -4,6 +4,7 @@ public partial class MountainRace {
     RaceItem touchedFeather;
     void CollectFeather(RaceItem item){
         if(item.consumed)return;
+        if(CrateRide&&TakeCrateSlot(item)==0)return;
         item.Consume();Status.feather=true;Status.feathers++;bonusPoints+=300*Mult;
         Notice("Золотое перо +1","feather");
     }
@@ -128,8 +129,23 @@ public partial class MountainRace {
             if(o.ridden&&!o.judged){o.judged=true;Status.grinds++;bonusPoints+=120*Mult;Notice(CourseMode=="normal"?"Скольжение по боксу":"Бокс +"+120*Mult,"trickDone");}
         }
     }
+    #if UNITY_WEBGL && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    static extern void MountainCratePickup(int slot,int distance);
+#endif
+    int TakeCrateSlot(RaceItem item){
+        if(item.crateSlot<0)return 0;
+        int count=World.crate.Bundle(item.crateSlot,true);
+#if UNITY_WEBGL && !UNITY_EDITOR
+        if(count>0)MountainCratePickup(item.crateSlot,Mathf.RoundToInt(Status.metres-World.crate.origin));
+#endif
+        return count;
+    }
     void CollectCoin(RaceItem o){
-        o.Consume();Status.coins++;Burst(o,true);
+        int units=CrateRide?TakeCrateSlot(o):1;
+        o.Consume();if(units==0)return;
+        Status.coins+=units;if(CrateRide)Status.crateFruit+=units;Burst(o,true);
+        if(units>1)Notice("В ящик +"+units);
         if(Status.mode=="normal"){
             if(RaceWorld.StageAt(o.originD)==0)Status.trainingFruit++;
             else Status.courseFruit++;

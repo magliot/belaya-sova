@@ -20,7 +20,7 @@ function createRanking(filename,clock=Date.now){
   const secret=db.prepare("SELECT value FROM season_settings WHERE key='preview_key'").get().value;
   // Exercise the same scoring and ticket rules as the release, with a dedicated test identity and secret.
   const rules=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../apps-script/Code.gs'),'utf8')+
-    '\n;({season:SEASON,goal:GIFT_GOAL,beginRide,validateResultFields,checkedStart,creditedFruit})',{
+    '\n;({season:SEASON,goal:GIFT_GOAL,beginRide,validateResultFields,checkedStart})',{
     Date:class extends Date{static now(){return clock();}},
     PropertiesService:{getScriptProperties:()=>({getProperties:()=>({BOT_TOKEN:secret})})},
     Utilities:{computeHmacSha256Signature:(message,key)=>Array.from(createHmac('sha256',key).update(message).digest())}
@@ -63,7 +63,7 @@ function createRanking(filename,clock=Date.now){
       if(!duplicate){
         const last=db.prepare('SELECT MAX(finish) AS finish FROM season_rides WHERE season=? AND player=?').get(rules.season,id);
         if(start>now||end>now+12000||start<(last.finish||0))throw Error('Время заезда не подтверждено');
-        insert.run(rules.season,id,body.runId,body.score,body.dist,body.hero,now,Math.min(end,now),body.courseFruit+body.trainingFruit,rules.creditedFruit(body));
+        insert.run(rules.season,id,body.runId,body.score,body.dist,body.hero,now,Math.min(end,now),body.courseFruit+body.trainingFruit,0);
       }
       const all=board(0,id).me,week=board(monday,id).me;
       db.exec('COMMIT');return {ok:true,...all,weekRank:week.rank,weekBest:week.score};

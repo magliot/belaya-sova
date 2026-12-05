@@ -10,6 +10,7 @@ using UnityEngine;
 public static class CourseRideChecks {
     const string pending="Owl.CourseRide";
     static MountainRace race;
+    static int crateAttempt;
     static float target,velocity,lastLane,lapApproach;
     static int stageSeen,lap;
     static string archFrames;
@@ -24,11 +25,17 @@ public static class CourseRideChecks {
         EditorSceneManager.OpenScene("Assets/Mountain.unity");EditorApplication.EnterPlaymode();
     }
     public static void Start(MountainRace game){
-        race=game;race.enabled=false;
+        race=game;race.enabled=false;crateAttempt=0;
         race.Menu();race.ChooseHero("bear");race.StartRace("{\"mode\":\"normal\",\"seed\":1911,\"sensitivity\":4,\"helmets\":1}");
         race.BeginSteer();target=velocity=lastLane=lapApproach=0;stageSeen=lap=0;motion.Clear();
         archFrames=Environment.GetEnvironmentVariable("SOVA_ARCH_FRAMES");
         nextArch=0;approachFrame=0;
+    }
+    static void StartCrateDrive(int selected){
+        var carried=selected>1?race.EditorCrateMarks():null;
+        race.Menu();race.ChooseHero(selected==1?"bear":"owl");
+        race.StartRace(JsonUtility.ToJson(new MountainRace.Settings{mode="crate",crateLap=selected,crateMarks=carried,helmets=1}));
+        race.BeginSteer();target=velocity=lastLane=0;stageSeen=lap=0;motion.Clear();crateAttempt=selected;
     }
     static void CaptureApproach(){
         if(string.IsNullOrEmpty(archFrames)||nextArch>=RaceWorld.StageCount)return;
@@ -51,19 +58,24 @@ public static class CourseRideChecks {
             for(int i=0;i<64;i++){
                 var s=race.Status;
                 if(s.phase!="play"){
+                    if(crateAttempt>0){
+                        Debug.Log("CRATE BALANCE lap "+crateAttempt+" seed 1911: "+s.scoreDistance+" m, "+s.elapsed.ToString("F1")+" s, "+s.crateFruit+" physical units, "+s.crevasseCoins+" trick rewards, "+s.phase);
+                        if(crateAttempt>=2){race=null;EditorApplication.Exit(0);return;}
+                        StartCrateDrive(2);continue;
+                    }
                     if(s.metres<RaceWorld.LapLength+100||stageSeen!=(1<<RaceWorld.StageCount)-1||!s.rankedResult)
                         throw new InvalidOperationException("Continuous run ended early at "+s.metres+" m, stage "+s.stage+" lane "+race.Lane+" · "+s.message);
                     Debug.Log("CONTINUOUS LAP PASS seed 1911, ordinary start: "+s.metres+" m, nine stages, lap "+lap+
                         ", "+s.coins+" mandarins (training "+s.trainingFruit+", outside "+s.courseFruit+", crevasses "+s.crevasseCoins+
-                        ", gift "+(s.courseFruit+Math.Min(s.trainingFruit,s.courseFruit))+"), "+s.gates+" gates, "+s.rings+" rings, "+
+                        ", gift 0), "+s.gates+" gates, "+s.rings+" rings, "+
                         s.score+" points = "+s.scoreDistance+" distance + "+s.scoreFruit+" fruit + "+s.scoreGates+" gates + "+
                         s.scoreRings+" rings + "+s.scoreFis+" FIS, finish: "+s.message);
-                    race=null;EditorApplication.Exit(0);return;
+                    StartCrateDrive(1);continue;
                 }
-                CaptureApproach();
+                if(crateAttempt==0)CaptureApproach();
                 if((stageSeen&(1<<s.stage))==0)Debug.Log("COURSE RIDE stage "+s.stage+" at "+s.metres+" m, "+s.coins+" mandarins");
                 if(s.metres<RaceWorld.LapLength)lapApproach=s.speed;
-                if(lap==1&&s.metres>=RaceWorld.LapLength){
+                if(crateAttempt==0&&lap==1&&s.metres>=RaceWorld.LapLength){
                     if(Mathf.Abs(s.speed-lapApproach)>8)throw new InvalidOperationException("Discontinuous speed at the lap boundary");
                     Debug.Log( "COURSE RIDE crossed "+RaceWorld.LapLength+" m at "+lapApproach+" -> "+s.speed+" km/h");
                 }
@@ -74,7 +86,7 @@ public static class CourseRideChecks {
                 if(alpine){
                     target=JumpRoute(race,target,velocity,gap);
                     if(s.freeRideTrickReady&&s.metres>=gap.SectionDistance(2)){race.BeginTap(1);race.EndTap(1);}
-                }else target=s.metres>=RaceWorld.LapLength+100?20:SelectLane(race,target,velocity,rate);
+                }else target=crateAttempt==0&&s.metres>=RaceWorld.LapLength+100?20:SelectLane(race,target,velocity,rate);
                 int helmets=s.helmets;bool wasRiding=s.phase=="play";
                 race.DragSteer(target/(27*.79f));race.Advance(1f/rate);
                 if(helmets>s.helmets||wasRiding&&s.phase=="over")Debug.Log("COURSE CONTACT "+s.metres+" x "+race.Lane+" target "+target+" "+s.message);

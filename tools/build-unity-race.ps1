@@ -3,6 +3,7 @@ param(
     [string] $Editor = 'C:\Program Files\Unity\Hub\Editor\6000.3.27f1\Editor\Unity.exe',
     [string] $Cache,
     [switch] $ImportOnly,
+    [switch] $SurveyCrate,
     [switch] $Verify,
     [switch] $Preview,
     [switch] $PackageOnly
@@ -36,7 +37,8 @@ if ($Verify) {
     $arguments += @('-executeMethod','CheckMountainGame.Run')
 } else {
     $arguments += '-quit'
-    if (!$ImportOnly) { $arguments += @('-executeMethod','BuildMountainRace.Web') }
+    if ($SurveyCrate) { $arguments += @('-executeMethod','BakeCrateCourse.Run') }
+    elseif (!$ImportOnly) { $arguments += @('-executeMethod','BuildMountainRace.Web') }
 }
 if ($PackageOnly -and ($Verify -or $ImportOnly)) { throw '-PackageOnly packages an existing Web build.' }
 if (!$PackageOnly) {
@@ -50,6 +52,8 @@ if ($Verify) {
     if (!(Select-String -LiteralPath $log -Pattern 'MOUNTAIN GAME CHECKS PASS' -Quiet)) { throw "Missing play-mode checks in $log" }
     if (!(Select-String -LiteralPath $log -Pattern 'CONTINUOUS LAP PASS' -Quiet)) { throw "Missing full ranked lap in $log" }
     Select-String -LiteralPath $log -Pattern 'MOUNTAIN (WORLD|GAME) CHECKS PASS|CONTINUOUS LAP PASS|SHOP HARVEST'
+} elseif ($SurveyCrate) {
+    Select-String -LiteralPath $log -Pattern 'CRATE SURVEY'
 } elseif (!$ImportOnly) {
     if (!(Select-String -LiteralPath $log -Pattern 'MOUNTAIN WEB BUILT' -Quiet)) { throw "Missing build completion marker in $log" }
     $site = Join-Path $root $(if ($Preview) { 'docs/progression-test' } else { 'docs/unity-test' })

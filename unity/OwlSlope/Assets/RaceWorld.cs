@@ -8,6 +8,7 @@ public sealed class RaceItem {
     public bool consumed,judged,ridden,park,needsTrick,prizeLine,trickLine,air,stoneGate;
     public bool sb,kid,stand,sit,instr,walker;
     public int points;
+    internal int crateSlot=-1,units=1;
     internal float originD,originX,scale=1,side,phase,age,pace,amp,yaw,lean,velocity,offset,windup,cooldown,stride;
     internal float release,from,to,vStart,vCruise,tau,pathSpan,airStart,airSpan,airLift,airBase;
     internal float landedAt=-10;
@@ -60,12 +61,13 @@ public partial class RaceWorld : MonoBehaviour {
             return (float)((n^(n>>15))/4294967296.0);
         }
     }
-    public void Configure(int seed,string mode){
+    public void Configure(int seed,string mode,CrateCourse course=null){
+        crate=course;
         HelmetLimitReached=false;
         ClearObjects();this.seed=seed;this.mode=mode=="sled"||mode=="tubing"?mode:"normal";lastDistance=lastTime=0;snowVertices=null;
         firstSegment=int.MaxValue;lastSegment=int.MinValue;chunk=int.MinValue;
         letter=null;letterAdded=false;letterDistance=float.PositiveInfinity;
-        firstTower=int.MinValue;BuildTurns();Refresh(0,0);
+        firstTower=int.MinValue;BuildTurns();Refresh(crate?.origin??0,0);
     }
     public void SetLetter(float metres,string character){
         if(letterDistance==metres&&letter==character)return;
@@ -110,7 +112,7 @@ public partial class RaceWorld : MonoBehaviour {
         int first=Segment(distance-Behind),last=Segment(distance+Ahead);
         if(firstSegment==int.MaxValue)firstSegment=first;
         for(int s=lastSegment==int.MinValue?first:Following(lastSegment);s<=last;s=Following(s)){
-            int start=Items.Count;BuildRow(s);IdentifyPatrolPatients(start);lastSegment=s;
+            int start=Items.Count;BuildRow(s);if(crate!=null)InstallCrateRow(start,s);IdentifyPatrolPatients(start);lastSegment=s;
         }
         if(!letterAdded&&!string.IsNullOrEmpty(letter)&&letterDistance<=distance+Ahead&&letterDistance>=distance-Behind){
             var o=Add("letter",letterDistance,0,1.3f,1.3f,"letter"+(int)letter[0]);o.character=letter;letterAdded=true;
@@ -149,6 +151,7 @@ public partial class RaceWorld : MonoBehaviour {
         if(o.obj&&!Moves(o.kind))return;
         if(!o.obj){
             o.obj=GetVisual(o);o.skin=o.obj.GetComponent<SkinnedMeshRenderer>();o.obj.name=o.kind+" · "+o.variant;
+            MarkBundle(o);
             if(o.variant=="trainingCones"){StandCones(o);return;}
             if(o.kind=="festivalFountain")StartFountain(o);
             if(o.kind=="fence")SetDetourArrow(o);

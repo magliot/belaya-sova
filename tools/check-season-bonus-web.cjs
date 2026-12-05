@@ -75,7 +75,7 @@ async function main(){
     await page.screenshot({path:path.join(evidence,'menu-half.png')});
     online=false;await reopen();await crate(5000,5,'К подарку');
     online=true;giftFruit=9999;await reopen();await crate(9999,9,'К подарку');
-    giftFruit=10030;await reopen();await crate(10030,10,'Подарок заработан');
+    giftFruit=10030;await reopen();await crate(10030,10,'Ящик наполнен');
     await page.screenshot({path:path.join(evidence,'full.png')});
     giftIssued=true;await reopen();await crate(10030,10,'Подарок выдан');
     for(const size of [{width:320,height:565},{width:384,height:832}]){

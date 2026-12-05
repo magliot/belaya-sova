@@ -7,17 +7,25 @@
   const names={owl:'Сова',bear:'Мишаня'};
   const stages=['Учебный склон','Лесная тропа','Бугры','Сноупарк','Вершина','Чёрная трасса','Ночная трасса','Новогодний городок','Free Ride'];
   const lapLength=()=>stages.length*snapshot.stageLength;
-  const modes={normal:'Спуск',sled:'Снегоход',tubing:'Плюшки',review:'Осмотр трассы'};
+  const modes={normal:'Спуск',crate:'Гонка за ящиком',sled:'Снегоход',tubing:'Плюшки',review:'Осмотр трассы'};
   const fis=['Уважай других','Контролируй скорость','Выбирай траекторию','Обгоняй с запасом','Смотри по сторонам','Не стой где попало','Пешком — по краю','Соблюдай знаки','Помоги пострадавшему','Назови себя'];
   const ruleText=['Катайся так, чтобы никому не навредить и никого не напугать.','Подбирай скорость по своим силам, рельефу, снегу, погоде и людям вокруг.','Если ты сверху, выбирай линию безопасно для тех, кто ниже.','Обгоняй с любой стороны и оставляй место на манёвр.','Перед стартом и выездом на трассу оглянись вверх и вниз.','Избегай остановок в узких, плохо видимых местах. Упал — освободи трассу.','Поднимаешься или спускаешься пешком — иди у края трассы.','Следи за указателями и разметкой, держись в пределах сеток.','Заметил пострадавшего — остановись и позови патруль.','Участник или свидетель происшествия сообщает свои данные.'];
   const ruleHow=['оставь запас при проезде мимо ученика','сбавь ход перед группой или на участке с плохой видимостью','выбери сторону заранее и сохрани просвет до человека','обгони движущегося лыжника или сноубордиста с запасом','после остановки осмотрись и дождись свободного выезда','остановись у края рядом с пострадавшим','пройди вдоль безопасной обочины','объедь ограждение со стороны стрелки','остановись рядом с пострадавшим и вызови патруль','назовись свидетелем прибывающему патрулю'];
-  const panels={settings:'Настройки',missions:'Задания',shop:'Магазин',bonuses:'Бонусные спуски',collection:'Коллекция',rules:'Правила FIS',top:'Рейтинг',catalog:'Лист моделей'};
+  const panels={crate:'Гонка за ящиком',settings:'Настройки',missions:'Задания',shop:'Магазин',bonuses:'Бонусные спуски',collection:'Коллекция',rules:'Правила FIS',top:'Рейтинг',catalog:'Лист моделей'};
   let deviceStorage;try{deviceStorage=window.localStorage;}catch{}
   const graphicsKey='bsova_graphics_'+release.channel+'_v2';
   let lightweightGraphics=false;
   try{lightweightGraphics=deviceStorage?.getItem(graphicsKey)==='light';}catch{}
   const profile=MountainSaves.create({storage:deviceStorage,app,channel:release.channel,onChange:changed});
   const ranking=MountainSaves.leaderboard(release,app,profile);
+  const officialCrate=release.channel==='production'&&!!app;
+  const crate=MountainCrateRace.create({storage:deviceStorage,profile,remote:officialCrate,call:ranking.call,onUpdate:()=>{if(panel==='crate'&&!crateBusy)drawCrate();}});
+  let crateLap=1,crateBusy=false,crateError='',cratePageRequest=0;
+  window.onMountainCratePickup=(slot,d)=>{if(run?.crate)crate.pickup(run.crate,slot,d);};
+  function crateFeedback(start){
+    if(!profile.data.muted)sound('crate',start);
+    try{if(app?.isVersionAtLeast?.('6.1'))app.HapticFeedback?.impactOccurred(start?'medium':'light');}catch{}
+  }
   const fixedSeed=testTools?new URLSearchParams(location.search).get('seed'):null;
   let seedOverride=fixedSeed!==null&&/^\d{1,10}$/.test(fixedSeed)&&+fixedSeed<=2147483647?+fixedSeed:null;
   let player,ready=false,snapshot=null,panel='',run=null,finger=null,noticeTimer,rankPeriod='all',topRequest=0,requestPause=false;
@@ -60,11 +68,11 @@
     }
   }
   function updateGiftCrate(){
+    if(snapshot?.phase!=='menu')return;
     const d=profile.data,goal=MountainSaves.giftGoal;
     const browserGuest=release.channel==='production'&&!app;
-    const usesServer=release.channel==='production'||!!release.previewBoard;
-    const credit=browserGuest?0:usesServer?d.confirmedGift:d.seasonGift;
-    const title=browserGuest?'Подарки в Telegram':d.giftIssued?'Подарок выдан':credit>=goal?'Подарок заработан':credit==null&&giftOffline?'Ожидает связи':'К подарку';
+    const credit=officialCrate?d.confirmedGift:d.seasonGift;
+    const title=browserGuest?'Подарки в Telegram':d.giftIssued?'Подарок выдан':credit>=goal?'Ящик наполнен':credit==null&&giftOffline?'Ожидает связи':'К подарку';
     const fill=credit>=goal?10:credit>0?1+Math.floor(credit*9/goal):0;
     const label=credit==null?'…':numberFormat.format(credit)+' шт.';
     setText('giftCrate',title+' · '+label);
@@ -81,13 +89,13 @@
     const mode=s.courseMode||(s.mode==='review'?$('reviewRide').value:s.mode);
     const metres=Math.floor(s.metres),bonus=mode==='tubing'||mode==='sled';
     const kmh=Math.max(0,Math.round(s.speed||0));
-    setText('metres',metres+' м');setText('pace',kmh+' км/ч');
+    setText('metres',(s.crateLap?s.scoreDistance:metres)+' м');setText('pace',kmh+' км/ч');
     $('speedometer').style.setProperty('--needle',(Math.min(1,kmh/180)*156-78)+'deg');
     $('speedometer').classList.toggle('boosting',!!s.boost);
     $('multiplier').hidden=!bonus||!(s.multiplier>1);if(bonus&&s.multiplier>1)setText('multiplier','×'+s.multiplier);
     const action=actions[s.fisAction]||'';
     const stage=bonus?modes[mode]+' · '+Math.max(0,Math.ceil(75-s.elapsed))+' с':
-      'Круг '+(1+Math.floor(metres/lapLength()))+' · '+stages[s.stage%stages.length];
+      'Круг '+(s.crateLap||1+Math.floor(metres/lapLength()))+' · '+(s.stage+1)+'/9 · '+stages[s.stage%stages.length];
     setText('stage',stage);
     let status='';
     if(mode==='sled')status='Снеговики '+(s.snowmen||0)+' · подарки '+(s.gifts||0);
@@ -113,10 +121,10 @@
       return;
     }
     // Subtract distance so only actual rewards fly up. Several pickups in one HUD tick share a number.
-    const points=(s.score-s.scoreDistance)-(prev.score-prev.scoreDistance);
+    const points=s.mode==='crate'?s.crateFruit-prev.crateFruit:(s.score-s.scoreDistance)-(prev.score-prev.scoreDistance);
     if(!(points>0))return;
     const label=document.createElement('b');
-    label.textContent='+'+points;
+    label.textContent='+'+points+(s.mode==='crate'?' 🍊':'');
     label.style.left=Math.max(12,Math.min(88,s.riderScreenX*100+(s.riderScreenX>.78?-8:8)))+'%';
     label.style.top=Math.max(30,Math.min(79,s.riderScreenY*100-3))+'%';
     if(layer.childElementCount>=3)layer.firstElementChild.remove();
@@ -172,6 +180,10 @@
     if(!s||typeof s.phase!=='string')return;
     const prev=snapshot;snapshot=s;
     if(run?.admitting)return;
+    if(run?.crate&&s.mode==='crate'){
+      crate.progress(run.crate,s.scoreDistance,s.phase==='finish');
+      if(s.phase==='finish'||s.phase==='over'||s.phase==='pause')crate.flush().catch(()=>{});
+    }
     if(prev?.phase==='play'&&s.phase!=='play')finger=tapFinger=null;
     if(pendingStart&&s.mode===pendingStart.mode&&s.seed===pendingStart.seed&&s.phase===(s.mode==='review'?'review':'play')){
       const {useHelmet,timeout}=pendingStart;pendingStart=null;clearTimeout(timeout);$('loading').hidden=true;
@@ -226,33 +238,47 @@
         setText('resultExtra','Новый рекорд!');$('resultExtra').hidden=!(s.rankedResult&&s.score>oldBest);
         $('resultBonuses').hidden=!s.feather;
         setText('rankStatus',!s.rankedResult?'Вне зачёта · мандарины в кошельке':release.previewBoard||app&&release.channel==='production'?'Отправляем результат…':'Заезд на устройстве');
+        const inCrate=s.mode==='crate';
+        setText('again',inCrate&&s.phase==='finish'?'Следующий круг':'Ещё заезд');
+        setText('exitResult',inCrate?'Выбрать круг':'В меню');
+        if(inCrate){
+          $('resultTasks').hidden=true;$('share').hidden=true;
+          setText('resultStats','Круг '+s.crateLap+' · '+s.scoreDistance+' м · в ящик +'+s.crateFruit+' 🍊');
+          setText('rankStatus',crate.pending?'Подборы сохранены на устройстве · подтверждаем…':'Ящик · '+numberFormat.format(crate.view().giftFruit)+' / 10 000');
+          const id=run.id;
+          crate.flush().then(()=>{if(run?.id===id)setText('rankStatus','Ящик · '+numberFormat.format(crate.view().giftFruit)+' / 10 000');}).catch(()=>{
+            if(run?.id===id)setText('rankStatus','Подборы сохранены на устройстве. Отправим при восстановлении связи.');
+          });
+          return;
+        }
         const current=run.id;ranking.submit(s,current,run.startTicket).then(r=>{
           if(!r||current!==run?.id||!s.rankedResult)return;
           setText('rankStatus',r.rejected?r.rejected+' · заезд сохранён на устройстве':
-            'Место #'+r.rank+' · '+r.totalScore+' очк. за сезон · к подарку +'+MountainSaves.giftCredit(s)+' 🍊 ('+r.giftFruit+' / '+r.giftGoal+')');
+            'Место #'+r.rank+' · '+r.totalScore+' очк. за сезон · в ящике '+r.giftFruit+' 🍊');
         }).catch(()=>{if(current===run?.id)setText('rankStatus','Результат в очереди. Повторим отправку при открытии меню.');});
       }
     }
   }
   window.onMountainState=onState;
-  function start(mode,retry=false){
+  function start(mode,retry=false,crateRun=null){
     if(!ready||pendingStart)return;
     const d=profile.data;
     if(!(mode in modes)||(mode==='review'&&!testTools))return;
     if(MountainSaves.isBonus(mode)&&(profile.pendingPass?profile.pendingPass.mode!==mode:profile.availableFeathers()<MountainSaves.featherPrice)){leave();switchPanel('bonuses');return;}
     try{
-      const seed=retry&&run?run.seed:seedOverride??(crypto.getRandomValues(new Uint32Array(1))[0]&0x7fffffff);
+      const seed=crateRun?1911:retry&&run?run.seed:seedOverride??(crypto.getRandomValues(new Uint32Array(1))[0]&0x7fffffff);
       const config={mode,seed,sensitivity:d.sens,helmets:d.helmets,boost:d.boost,mag:d.mag,collectedLetters:d.coll.length,...MountainEquipment.config(d)};
+      if(mode==='crate'){if(!crateRun)return;config.crateLap=crateRun.lap;config.crateMarks=crate.view().marks;}
       if(mode==='review'){
         $('reviewRate').value='0';$('reviewLane').value='0';$('reviewEffect').value='normal';
         $('reviewHero').value=d.hero;$('reviewRide').value='normal';setReviewBounds();
       }
       config.showFisHints=mode==='normal'&&!d.fisIntroSeen;
-      run={id:crypto.randomUUID?.()||String(Date.now())+Math.random(),seed,mode};requestPause=false;panel='';
+      run={id:crateRun?.runId||crypto.randomUUID?.()||String(Date.now())+Math.random(),seed,mode,crate:crateRun};requestPause=false;panel='';
       run.startTicket=ranking.begin(mode,d.hero,seed,run.id);
       if(snapshot.hero!==d.hero)command('ChooseHero',d.hero);
       performance.mark('mountain-start-input');
-      pendingStart={mode,seed,useHelmet:mode==='normal'&&config.helmets>0,
+      pendingStart={mode,seed,useHelmet:(mode==='normal'||mode==='crate')&&config.helmets>0,
         timeout:setTimeout(()=>failed(Error('No start acknowledgement'),'Игра не ответила на запуск заезда. Попробуй перезагрузить игру.'),20000)};
       $('menu').hidden=true;$('mast').hidden=true;$('paused').hidden=true;$('result').hidden=true;
       $('loadBar').hidden=true;$('loading').hidden=false;setText('loadText','Выходим на склон…');
@@ -389,23 +415,23 @@
   }
   async function showTop(body){
     const request=++topRequest;const buttons=document.createElement('div');buttons.className='row';
-    for(const [period,title] of [['all','Сезон'],['week','Рекорд недели']])buttons.append(btn(title,()=>{rankPeriod=period;switchPanel('top');},period===rankPeriod));
+    for(const [period,title] of [['all','Сезон'],['crate','Гонка'],['week','Рекорд недели']])buttons.append(btn(title,()=>{rankPeriod=period;switchPanel('top');},period===rankPeriod));
     body.append(buttons);const hint=document.createElement('p');body.append(hint);
     hint.textContent='Загрузка…';
     try{
       const result=await ranking.top(rankPeriod);if(request!==topRequest||panel!=='top')return;
-      hint.textContent=(result.local?'На этом устройстве':release.previewBoard?'Тестовый рейтинг':rankPeriod==='all'?'Общий счёт за сезон':'Лучший спуск за неделю')+(result.me?' · твоё место #'+result.me.rank:'');
-      if(rankPeriod==='all'){
+      hint.textContent=(result.local?'На этом устройстве':release.previewBoard?'Тестовый рейтинг':rankPeriod==='crate'?'Гонка за ящиком':rankPeriod==='all'?'Общий счёт за сезон':'Лучший спуск за неделю')+(result.me?' · твоё место #'+result.me.rank:'');
+      if(rankPeriod!=='week'){
         const mine=result.me;
         body.append(stat(mine?.giftIssued?'Подарок выдан':mine?.giftReady?'Подарок заработан':'Мои мандарины к подарку',(mine?.giftFruit||0)+' / '+MountainSaves.giftGoal));
         const info=document.createElement('p');
-        info.textContent='Один подарок за сезон. После учебки каждый собранный на основной трассе мандарин засчитывается сам и добавляет один из собранных на учебке в этом заезде. Тратить мандарины в магазине можно в любой момент.';
+        info.textContent='Первый игрок с 10 000 уникальных мандаринов в «Гонке за ящиком» получает подарок. Покупки в магазине сохраняют прогресс ящика.';
         body.append(info);
       }
       let place=0,last=-1;
       result.rows.forEach((r,i)=>{if(r.score!==last)place=i+1;last=r.score;
-        const detail=rankPeriod==='all'?' · 🍊 '+(r.collected||0)+' собрано':' · '+(names[r.hero]||'')+' · '+r.dist+' м';
-        body.append(stat((r.rank||place)+'. '+r.name+detail,r.score+' очк.'));});
+        const detail=rankPeriod==='crate'?'':rankPeriod==='all'?' · ящик '+numberFormat.format(r.giftFruit||0)+' 🍊':' · '+(names[r.hero]||'')+' · '+r.dist+' м';
+        body.append(stat((r.rank||place)+'. '+r.name+detail,rankPeriod==='crate'?numberFormat.format(r.giftFruit||0)+' 🍊':r.score+' очк.'));});
       if(!result.rows.length)body.append('Заездов пока нет.');
     }catch{hint.textContent='Рейтинг сейчас недоступен.';}
   }
@@ -437,6 +463,45 @@
       }
     }catch{if(panel==='catalog')body.replaceChildren('Не удалось загрузить лист моделей.',btn('Повторить',()=>switchPanel('catalog')));}
   }
+  function drawCrate(){
+    if(panel!=='crate')return;
+    const body=$('panelBody'),model=crate.view(),left=CrateMap.remaining(model.marks,crateLap);
+    const row=document.createElement('div');row.className='crate-lap';
+    const flip=delta=>{crateLap+=delta;crateFeedback(false);drawCrate();};
+    const prev=btn('‹',()=>flip(-1),crateBusy||crateLap<=1),next=btn('›',()=>flip(1),crateBusy||crateLap>=model.unlocked);
+    prev.setAttribute('aria-label','Предыдущий круг');next.setAttribute('aria-label','Следующий открытый круг');
+    const title=document.createElement('strong');title.textContent='Круг '+crateLap;row.append(prev,title,next);
+    const gift=document.createElement('strong');gift.className='crate-total';gift.textContent='Ящик: '+numberFormat.format(model.giftFruit)+' / 10 000';
+    const remaining=stat('Осталось мандаринов',numberFormat.format(left.fruit)+' 🍊');
+    const feather=stat('Золотые перья на круге',numberFormat.format(left.feathers));
+    const play=btn(crateBusy?'Открываем круг…':left.fruit?'Начать гонку':'Тренировка',()=>startCrate(crateLap),crateBusy);
+    play.className='primary';play.id='crateGo';
+    body.replaceChildren(row,gift,remaining);
+    if(left.carry)body.append(stat('Из них с прошлых кругов',numberFormat.format(left.carry)));
+    body.append(feather,play);
+    const hint=document.createElement('p');
+    hint.textContent=crateError||(!crate.remote?'Гонка на устройстве. За подарок играй из Telegram.':'Дойди до финиша Free Ride, чтобы открыть следующий круг.');
+    body.append(hint);
+    if(crateError)body.append(btn('Повторить подключение',()=>openCrate(false)));
+  }
+  async function openCrate(keep){
+    const id=++cratePageRequest;crateError='';crateBusy=crate.remote;
+    if(!keep)crateLap=crate.view().unlocked;drawCrate();
+    try{const model=await crate.refresh();if(!keep&&id===cratePageRequest)crateLap=model.unlocked;}
+    catch{if(id===cratePageRequest)crateError='Нет связи с сервером гонки. Подборы сохранены.';}
+    finally{if(id===cratePageRequest){crateBusy=false;drawCrate();}}
+  }
+  async function startCrate(lap){
+    if(crateBusy)return;
+    const request=++cratePageRequest;
+    crateBusy=true;crateError='';crateFeedback(true);drawCrate();
+    try{
+      const ticket=await crate.begin(lap,profile.data.hero,crypto.randomUUID?.()||String(Date.now())+Math.random());
+      if(request!==cratePageRequest||panel!=='crate')return;
+      start('crate',false,ticket);
+    }catch{crateError='Не удалось подтвердить старт. Проверь соединение и попробуй ещё раз.';}
+    finally{if(request===cratePageRequest){crateBusy=false;drawCrate();}}
+  }
   function switchPanel(next){
     if(next==='catalog'&&!testTools)return;
     const previous=panel;
@@ -445,7 +510,8 @@
     if(next==='shop'||previous==='shop')syncMenuRider();
     if(!next)return;
     setText('panelTitle',panels[next]);const d=profile.data;
-    if(next==='top'){showTop(body);}
+    if(next==='crate'){openCrate(previous==='crate');}
+    else if(next==='top'){showTop(body);}
     else if(next==='shop')MountainEquipment.render(body,profile,btn,shopItem,id=>{shopItem=id;switchPanel('shop');});
     else if(next==='bonuses')MountainEquipment.bonuses(body,profile,btn,start);
     else if(next==='settings'){
@@ -567,9 +633,14 @@
     if(restart){run.practice=from;command('RideFromReview');canvas.focus();}
   }
   $('again').onclick=$('restartPaused').onclick=()=>{
-    if(run?.practice)returnToInspection(true);else if(run){bankInterruptedRide();start(run.mode,true);}
+    if(run?.mode==='crate'){
+      const lap=run.crate.lap+(snapshot.phase==='finish'?1:0);
+      bankInterruptedRide();leave();switchPanel('crate');
+      const id=cratePageRequest;
+      crate.flush().then(()=>{if(panel==='crate'&&cratePageRequest===id){crateLap=lap;crateBusy=false;startCrate(lap);}}).catch(()=>{});
+    }else if(run?.practice)returnToInspection(true);else if(run){bankInterruptedRide();start(run.mode,true);}
   };
-  $('exitResult').onclick=leave;
+  $('exitResult').onclick=()=>{const choose=run?.mode==='crate';leave();if(choose)switchPanel('crate');};
   $('exitPaused').onclick=()=>run?.practice?returnToInspection():snapshot.metres>=30?command('EndRide'):leave();
   $('share').onclick=showShare;$('closeShare').onclick=back;$('sendShare').onclick=share;
   $('copyShare').onclick=async()=>{try{await navigator.clipboard.writeText(shareText+' '+shareUrl);setText('shareHint','Результат скопирован.');}catch{setText('shareHint',shareText+' '+shareUrl);}};
@@ -601,7 +672,8 @@
     $('reviewFold').onclick=()=>{const hidden=!$('reviewBody').hidden;$('reviewBody').hidden=hidden;setText('reviewFold',hidden?'Развернуть':'Свернуть');$('reviewFold').setAttribute('aria-expanded',!hidden);};
   }
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();back();}});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspended();else restoreViewport();});
+  window.addEventListener('online',()=>crate.flush().catch(()=>{}));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){suspended();crate.flush().catch(()=>{});}else restoreViewport();});
   window.addEventListener('pagehide',suspended);window.addEventListener('blur',suspended);
   if(window.ResizeObserver){
     const observer=new ResizeObserver(fitHomeMenu);
@@ -616,6 +688,7 @@
     if(app.isVersionAtLeast('8.0')&&/android|ios/i.test(app.platform))app.requestFullscreen();
   }
   restoreViewport();
+  if(crate.pending)crate.flush().catch(()=>{});
   function failed(error,message){
     if(pendingStart){clearTimeout(pendingStart.timeout);pendingStart=null;}
     ready=false;

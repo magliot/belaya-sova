@@ -40,6 +40,7 @@ public static class CheckMountainGame {
                 SessionState.EraseBool("Owl.CheckSnowmen");
                 Debug.Log("SNOWMEN PASS "+race.VerifySnowmen());EditorApplication.Exit(0);return;
             }
+            race.VerifyCrateRace();
             ChaseCameraChecks.Run(race);
             string turns=Environment.GetEnvironmentVariable("SOVA_TURN_FILM");
             Action<Camera,string,int> capture=null;

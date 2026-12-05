@@ -187,5 +187,5 @@ const SFX={
     if(document.hidden){song?.pause();stopVoice();changeContextState('suspend');}
     else if(active){initAudio();syncMusic();}
   });
-  window.MountainAudio={settings,update};
+  window.MountainAudio={settings,update,crate:start=>tone(start?440:660,start ? .13 : .075,start ? .10 : .045,'sine',start?710:560)};
 })();
