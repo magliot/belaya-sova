@@ -9,7 +9,7 @@ public partial class RaceWorld {
     float cacheD=float.NaN,cx,dx,curve;
     Mesh terrain;
     GameObject groomedRun;
-    Material pisteMat,bankMat;
+    Material pisteMat,bankMat,packedMat;
     static float Smooth(float t){t=Mathf.Clamp01(t);return t*t*(3-2*t);}
     void BuildTurns(){
         turns.Clear();cacheD=float.NaN;float d=0,x=0;int i=0;
@@ -97,8 +97,25 @@ public partial class RaceWorld {
     static readonly float[] columns={-152,-116,-90,-68,-52,-38,-26,-16,-13,-11,-9.4f,-7.5f,-6,-4.5f,-3,-1.5f,0,1.5f,3,4.5f,6,7.5f,9.4f,11,13,16,26,38,52,68,90,116,152};
     static readonly float[] bonusColumns={-54,-26,-16,-13,-11,-9.4f,-7.5f,-6,-4.5f,-3,-1.5f,0,1.5f,3,4.5f,6,7.5f,9.4f,11,13,16,26,54};
     float[] GroomedColumns=>mode=="normal"?columns:bonusColumns;
+    const int SnowRows=151;
     Vector3[] snowVertices;
+    Vector2[] groomedUV;
     float firstSnowRow;
+    // Both surfaces sample fixed two-metre rows. A 14 m advance only exposes seven
+    // new rows. Configure clears snowVertices on seed, mode and race changes.
+    int SlideSnowRows(float centre,int cols){
+        float start=centre-50;
+        int shift=Mathf.RoundToInt((start-firstSnowRow)*.5f);
+        firstSnowRow=start;
+        if(snowVertices==null||snowVertices.Length!=SnowRows*cols){
+            snowVertices=new Vector3[SnowRows*cols];
+            return 0;
+        }
+        if(shift<=0||shift>=SnowRows)return 0;
+        int keep=SnowRows-shift;
+        Array.Copy(snowVertices,shift*cols,snowVertices,0,keep*cols);
+        return keep;
+    }
     float MeshTrail(float d){
         if(mode!="normal"||StageAt(d)!=2)return 0;
         float local=Mathf.Repeat(d,StageLength);
@@ -138,9 +155,17 @@ public partial class RaceWorld {
         var across=SnowSurface(d,lane+.55f)-SnowSurface(d,lane-.55f);
         return Quaternion.LookRotation(forward,Vector3.Cross(forward,across));
     }
-    Material SnowPaint(string key,Color color){var m=new Material(Resources.Load<Material>("SlopeLit"));m.color=color;
-        m.mainTexture=Resources.Load<Texture2D>("Art/"+key);m.SetFloat("_Smoothness",.06f);return m;}
-    readonly byte[] markings=new byte[150];
+    Material SnowPaint(string key,Color color){
+        var m=new Material(Resources.Load<Shader>("Race/PisteSnow")){color=color};
+        m.mainTexture=Resources.Load<Texture2D>("Art/"+key);
+        m.SetTexture("_PowderMap",Resources.Load<Texture2D>("Art/Powder"));
+        m.SetFloat("_Groomed",key=="Piste"?1:0);
+        return m;
+    }
+    readonly byte[] markings=new byte[SnowRows-1];
+    readonly List<int> middleFaces=new List<int>((SnowRows-1)*16*6);
+    readonly List<int> bankFaces=new List<int>((SnowRows-1)*16*6);
+    readonly List<int> trailFaces=new List<int>((SnowRows-1)*2*6);
     bool usingAlpineMesh;
     void UpdateTerrain(float centre){
         usingAlpineMesh=AlpineAt(centre)||AlpineAt(centre+84);
@@ -151,40 +176,43 @@ public partial class RaceWorld {
         if(alpineRun&&alpineRun.activeSelf)alpineRun.SetActive(false);
         if(groomedRun&&!groomedRun.activeSelf)groomedRun.SetActive(true);
         // Continue the terrain behind the last streamed trees, past the end of the normal fog.
-        const int rows=151;
         var lanes=GroomedColumns;
         int cols=lanes.Length;
-        var points=new Vector3[rows*cols];var uv=new Vector2[points.Length];
+        int keep=SlideSnowRows(centre,cols);
+        if(groomedUV==null||groomedUV.Length!=snowVertices.Length)groomedUV=new Vector2[snowVertices.Length];
+        if(keep>0)Array.Copy(groomedUV,(SnowRows-keep)*cols,groomedUV,0,keep*cols);
         if(!terrain){
             var go=new GameObject("Groomed run");go.transform.SetParent(transform,false);
             groomedRun=go;
             terrain=new Mesh{name="Streaming piste"};terrain.MarkDynamic();terrain.subMeshCount=3;go.AddComponent<MeshFilter>().sharedMesh=terrain;
             pisteMat=SnowPaint("Piste",new Color(.91f,.94f,.98f));bankMat=SnowPaint("Powder",new Color(.85f,.90f,.96f));
-            var packed=SnowPaint("Piste",new Color(.65f,.82f,.91f));
-            go.AddComponent<MeshRenderer>().sharedMaterials=new[]{pisteMat,bankMat,packed};
+            packedMat=SnowPaint("Piste",new Color(.65f,.82f,.91f));
+            go.AddComponent<MeshRenderer>().sharedMaterials=new[]{pisteMat,bankMat,packedMat};
         }
-        bool reindex=terrain.vertexCount!=points.Length||terrain.GetIndexCount(0)==0;
-        if(terrain.vertexCount!=0&&terrain.vertexCount!=points.Length){terrain.Clear();terrain.subMeshCount=3;}
-        for(int i=0;i<rows;i++){
-            float d=centre-50+2*i,half=WidthAt(d)*.5f,trail=MeshTrail(d);
-            if(i<rows-1){
+        bool reindex=terrain.vertexCount!=snowVertices.Length||terrain.GetIndexCount(0)==0;
+        if(terrain.vertexCount!=0&&terrain.vertexCount!=snowVertices.Length){terrain.Clear();terrain.subMeshCount=3;}
+        for(int i=0;i<SnowRows;i++){
+            float d=firstSnowRow+2*i;
+            if(i<SnowRows-1){
                 byte mark=mode=="normal"&&StageAt(d)==2&&Mathf.Repeat(d,StageLength)<MogulRunLength?(byte)1:(byte)0;
                 if(mark!=markings[i]){markings[i]=mark;reindex=true;}
             }
+            if(i<keep)continue;
+            float width=WidthAt(d),trail=MeshTrail(d);
             for(int j=0;j<cols;j++){
-                float x=ColumnLane(j,half*2,trail);
-                points[i*cols+j]=SampleGround(d,x);uv[i*cols+j]=new Vector2(x/4.2f,d/10);
+                float x=ColumnLane(j,width,trail);
+                snowVertices[i*cols+j]=SampleGround(d,x);
+                groomedUV[i*cols+j]=new Vector2(x/4.2f,d/10);
             }
         }
-        snowVertices=points;firstSnowRow=centre-50;
-        terrain.vertices=points;terrain.uv=uv;
+        terrain.vertices=snowVertices;terrain.uv=groomedUV;
         if(reindex){
-            var middle=new List<int>(rows*84);var banks=new List<int>(rows*48);var packed=new List<int>();
-            for(int i=0;i<rows-1;i++)for(int j=0;j<cols-1;j++){int a=i*cols+j;
-                var indices=markings[i]==1&&lanes[j]>=-1.5f&&lanes[j]<1.5f?packed:lanes[j]>=-11&&lanes[j]<11?middle:banks;
+            middleFaces.Clear();bankFaces.Clear();trailFaces.Clear();
+            for(int i=0;i<SnowRows-1;i++)for(int j=0;j<cols-1;j++){int a=i*cols+j;
+                var indices=markings[i]==1&&lanes[j]>=-1.5f&&lanes[j]<1.5f?trailFaces:lanes[j]>=-11&&lanes[j]<11?middleFaces:bankFaces;
                 indices.Add(a);indices.Add(a+cols);indices.Add(a+1);
                 indices.Add(a+1);indices.Add(a+cols);indices.Add(a+cols+1);}
-            terrain.SetTriangles(middle,0,false);terrain.SetTriangles(banks,1,false);terrain.SetTriangles(packed,2,false);
+            terrain.SetTriangles(middleFaces,0,false);terrain.SetTriangles(bankFaces,1,false);terrain.SetTriangles(trailFaces,2,false);
         }
         terrain.RecalculateNormals();terrain.RecalculateBounds();
     }
@@ -250,35 +278,69 @@ public partial class RaceWorld {
         }
         sceneryRow=end;
     }
-    GameObject Ramp(RaceItem item){
-        bool rail=item.kind=="rail";const int rows=13;
+    const int RampRows=13,RampCols=9,RampPoints=(RampRows+1)*RampCols+RampCols-2;
+    static readonly float[] rampProfile={-1,-1,-.915f,-.89f,0,.89f,.915f,1,1};
+    static readonly int[] rampFaces=BuildRampFaces();
+    readonly Vector3[] rampPositions=new Vector3[RampPoints];
+    readonly Vector2[] rampUV=new Vector2[RampPoints];
+    readonly Color32[] rampColors=new Color32[RampPoints];
+    readonly List<Mesh> rampMeshes=new List<Mesh>();
+    static int[] BuildRampFaces(){
+        var faces=new int[6*(RampRows*(RampCols-1)+RampCols-3)];
+        int next=0;
+        for(int i=0;i<RampRows;i++)for(int j=0;j<RampCols-1;j++){
+            int a=i*RampCols+j;
+            faces[next++]=a;faces[next++]=a+RampCols;faces[next++]=a+1;
+            faces[next++]=a+1;faces[next++]=a+RampCols;faces[next++]=a+RampCols+1;
+        }
+        for(int j=2;j<RampCols-1;j++){
+            int tip=RampRows*RampCols+j,b=(RampRows+1)*RampCols+j-2;
+            faces[next++]=tip-1;faces[next++]=tip;faces[next++]=b;
+            faces[next++]=b;faces[next++]=tip;faces[next++]=b+1;
+        }
+        return faces;
+    }
+    GameObject Ramp(RaceItem item,GameObject obj){
+        bool rail=item.kind=="rail";
         float half=item.width*.5f,len=item.length;
-        float[] cross={-half,-half,-half*.90f,0,half*.90f,half,half};
-        int cols=cross.Length;
         Vector3 origin=SnowSurface(item.distance,item.lane);
-        var positions=new List<Vector3>();var triangles=new List<int>();var colors=new List<Color32>();var uv=new List<Vector2>();
-        for(int r=0;r<=rows;r++){
-            float t=(float)r/rows,y=rail?item.height*Mathf.Clamp01(Mathf.Min(t,1-t)*len/2):
+        int index=0;
+        for(int r=0;r<=RampRows;r++){
+            float t=(float)r/RampRows,y=rail?item.height*Mathf.Clamp01(Mathf.Min(t,1-t)*len/2):
                 item.height*t*(item.park?.65f+.35f*t:1);
             float z=(t-.5f)*len;
-            for(int c=0;c<cols;c++){
-                float x=cross[c];bool skirt=c==0||c==cols-1;
+            for(int c=0;c<RampCols;c++){
+                float x=half*rampProfile[c];bool skirt=c==0||c==RampCols-1;
                 Vector3 basePoint=SnowSurface(item.distance+z,item.lane+x)-origin;
-                positions.Add(basePoint+Vector3.up*(skirt?-.12f:y+.015f));uv.Add(new Vector2(x/4.2f,z/10));
-                colors.Add(skirt?new Color32(44,71,96,255):c==1||c==cols-2||r==rows?new Color32(255,173,43,255):new Color32(225,241,255,255));
+                rampPositions[index]=basePoint+Vector3.up*(skirt?-.12f:y+.015f);
+                rampUV[index]=new Vector2(x/4.2f,z/10);
+                // A crisp orange lip and blue sidewall remain visible against the snow at speed.
+                bool edge=c<=2||c>=RampCols-3;
+                var band=r==3||r==4||r==9||r==10?new Color32(245,248,255,255):new Color32(255,129,24,255);
+                var deck=r==RampRows?new Color32(255,158,30,255):new Color32(197,218,237,255);
+                rampColors[index++]=skirt?new Color32(44,71,96,255):edge?band:deck;
             }
         }
-        for(int i=0;i<rows;i++)for(int j=0;j<cols-1;j++){int a=i*cols+j;triangles.AddRange(new[]{a,a+cols,a+1,a+1,a+cols,a+cols+1});}
         // Close the lip all the way down to the snow across the complete ramp width.
-        int tip=rows*cols,baseStart=positions.Count;
-        for(int j=1;j<cols-1;j++){
-            positions.Add(positions[tip+j]-Vector3.up*(item.height*(rail?0:1)+.135f));
-            uv.Add(uv[tip+j]);colors.Add(new Color32(77,102,127,255));
-            if(j>1){int b=baseStart+j-2;triangles.AddRange(new[]{tip+j-1,tip+j,b,b,tip+j,b+1});}
+        for(int j=1;j<RampCols-1;j++){
+            int tip=RampRows*RampCols+j;
+            rampPositions[index]=rampPositions[tip]-Vector3.up*(item.height*(rail?0:1)+.135f);
+            rampUV[index]=rampUV[tip];rampColors[index++]=new Color32(77,102,127,255);
         }
-        var mesh=new Mesh{name=item.kind};mesh.SetVertices(positions);mesh.SetColors(colors);mesh.SetUVs(0,uv);
-        mesh.SetTriangles(triangles,0);mesh.RecalculateNormals();mesh.RecalculateBounds();
-        var obj=new GameObject(item.kind);obj.transform.SetParent(transform,false);obj.AddComponent<MeshFilter>().sharedMesh=mesh;
-        obj.AddComponent<MeshRenderer>().sharedMaterial=Paint("",0,true,0);return obj;
+        Mesh mesh;
+        if(obj){
+            mesh=obj.GetComponent<MeshFilter>().sharedMesh;
+            mesh.SetVertices(rampPositions);
+        }
+        else{
+            mesh=new Mesh{name=item.kind};rampMeshes.Add(mesh);
+            obj=new GameObject(item.kind);obj.transform.SetParent(transform,false);
+            obj.AddComponent<MeshFilter>().sharedMesh=mesh;
+            obj.AddComponent<MeshRenderer>().sharedMaterial=Paint("Art/Piste",0,true,0);
+            mesh.SetVertices(rampPositions);mesh.SetColors(rampColors);mesh.SetTriangles(rampFaces,0,false);
+        }
+        mesh.SetUVs(0,rampUV);
+        mesh.RecalculateNormals();mesh.RecalculateBounds();
+        obj.SetActive(true);return obj;
     }
 }

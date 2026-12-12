@@ -49,11 +49,11 @@ public partial class RaceWorld {
         float compression=Mathf.Clamp01(.08f+.23f*wave+.48f*Mathf.Abs(pressure)+
             .18f*Mathf.Clamp01(o.offset)+.42f*flight+.67f*landing);
         float reach=Mathf.Clamp(.77f*transfer+.62f*pressure,-1,1)*(1-.42f*flight);
-        var skin=o.skin;var mesh=skin.sharedMesh;
-        skin.SetBlendShapeWeight(mesh.GetBlendShapeIndex("0"),compression*100);
-        skin.SetBlendShapeWeight(mesh.GetBlendShapeIndex("1"),(pressure*.82f+.16f*transfer)*100);
-        skin.SetBlendShapeWeight(mesh.GetBlendShapeIndex("ReachLeft"),Mathf.Max(0,-reach)*100);
-        skin.SetBlendShapeWeight(mesh.GetBlendShapeIndex("ReachRight"),Mathf.Max(0,reach)*100);
+        var skin=o.skin;var poses=o.poses;
+        skin.SetBlendShapeWeight(poses.compression,compression*100);
+        skin.SetBlendShapeWeight(poses.pressure,(pressure*.82f+.16f*transfer)*100);
+        skin.SetBlendShapeWeight(poses.reachLeft,Mathf.Max(0,-reach)*100);
+        skin.SetBlendShapeWeight(poses.reachRight,Mathf.Max(0,reach)*100);
     }
     void MoveItem(RaceItem o,float player,float riderLane,float elapsed,float dt){
         switch(o.kind){

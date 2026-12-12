@@ -22,47 +22,8 @@ for family in range(3):
 convert("yeti-print-56c", "yeti-print-56c")
 
 
-def bend_tree(source_mesh, target_mesh, height, lean):
-    # Bend each trunk, branch, snowy cap and needle with the same curve. The old C
-    # variant placed its top cone on a different axis from its last rings of foliage.
-    data = bytearray(source_mesh.read_bytes())
-    cursor = 0
-
-    def integer():
-        nonlocal cursor
-        value, = struct.unpack_from("<i", data, cursor)
-        cursor += 4
-        return value
-
-    for _ in range(integer()):
-        name_length = integer()
-        cursor += name_length + 12  # material name, blend, lit, emission
-        count = integer()
-        normals = cursor + count * 12
-        for i in range(count):
-            vertex = cursor + i * 12
-            x, y, z = struct.unpack_from("<3f", data, vertex)
-            t = max(y, 0) / height
-            struct.pack_into("<3f", data, vertex, x + lean * height * t**1.7, y, z)
-            normal = normals + i * 3
-            nx, ny, nz = struct.unpack_from("<3b", data, normal)
-            ny -= nx * lean * 1.7 * t**.7
-            length = math.sqrt(nx*nx + ny*ny + nz*nz)
-            if length:
-                struct.pack_into("<3b", data, normal, *(round(v * 127 / length) for v in (nx, ny, nz)))
-        cursor += count * 27
-        indices = integer()
-        cursor += indices * 4
-        if integer():
-            raise ValueError(f"Unexpected morphs in fixed forest mesh {source_mesh}")
-    if cursor != len(data):
-        raise ValueError(f"Invalid course model {source_mesh}")
-    target_mesh.write_bytes(data)
-
-
+# All nine obstacle meshes, including the leaning variants, are baked by build-snowy-trees.py.
 models = target.parent / "Models"
-for family, reference, height, lean in [(0, 0, 3.7, .26), (1, 1, 7.2, .24), (2, 0, 2.45, .25)]:
-    bend_tree(models / f"tree{family}{reference}.bytes", models / f"tree{family}2.bytes", height, lean)
 
 
 def canopy_tree(species, height, width, bend):

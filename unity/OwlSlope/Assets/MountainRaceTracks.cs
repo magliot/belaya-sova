@@ -6,7 +6,8 @@ public partial class MountainRace {
     readonly Vector3[] trackVertices=new Vector3[4*TrackStamps];
     Mesh trackMesh;
     Transform splash;
-    Material splashPaint;
+    Material splashPaint,trackPaint;
+    float previousTrackLane;
     ParticleSystem carvingSnow;
     int trackIndex;
     float previousStamp=-1,splashStart=-10;
@@ -25,7 +26,8 @@ public partial class MountainRace {
         trackObject.AddComponent<MeshFilter>().sharedMesh=trackMesh;
         var r=trackObject.AddComponent<MeshRenderer>();r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;
         var shader=Resources.Load<Shader>("MountainRaceSnow");
-        r.sharedMaterial=new Material(shader){mainTexture=Resources.Load<Texture2D>("Art/Race-groove"),color=new Color(.8f,.89f,.96f,.38f)};
+        trackPaint=new Material(shader){mainTexture=Resources.Load<Texture2D>("Art/Race-groove")};
+        r.sharedMaterial=trackPaint;
         var spray=new GameObject("Landing snow chips 58A");splash=spray.transform;splash.SetParent(transform,false);
         var plane=new Mesh{name="Snow spray plane",vertices=new[]{new Vector3(-.5f,-.5f),new Vector3(.5f,-.5f),new Vector3(.5f,.5f),new Vector3(-.5f,.5f)},uv=StampUV,triangles=new[]{0,1,2,2,3,0}};
         spray.AddComponent<MeshFilter>().sharedMesh=plane;
@@ -47,22 +49,52 @@ public partial class MountainRace {
         }
         trackIndex=(trackIndex+1)%TrackStamps;
     }
+    // Adjacent segments share both edge positions, even during a hard turn on a slow frame.
+    void Groove(float from,float x0,float to,float x1,float width){
+        float half=width*.5f;
+        Vector3 lift=Vector3.up*.034f;
+        int offset=trackIndex*4;
+        trackVertices[offset]=World.SnowSurface(from,x0-half)+lift;
+        trackVertices[offset+1]=World.SnowSurface(from,x0+half)+lift;
+        trackVertices[offset+2]=World.SnowSurface(to,x1+half)+lift;
+        trackVertices[offset+3]=World.SnowSurface(to,x1-half)+lift;
+        trackIndex=(trackIndex+1)%TrackStamps;
+    }
+    void CutTracks(float d){
+        if(previousStamp<0||d<previousStamp||d-previousStamp>10){
+            previousStamp=d;previousTrackLane=lane;
+            return;
+        }
+        float length=d-previousStamp;
+        if(length<.28f)return;
+        int segments=Mathf.CeilToInt(length/.70f);
+        float start=previousStamp,x=previousTrackLane;
+        for(int i=1;i<=segments;i++){
+            float fraction=(float)i/segments;
+            float end=i==segments?d:Mathf.Lerp(previousStamp,d,fraction);
+            float next=i==segments?lane:Mathf.Lerp(previousTrackLane,lane,fraction);
+            if(Hero=="bear"&&!BonusMode){
+                Groove(start,x-.2f,end,next-.2f,.115f);
+                Groove(start,x+.2f,end,next+.2f,.115f);
+            }else Groove(start,x,end,next,BonusMode?.63f:.31f);
+            start=end;x=next;
+        }
+        previousStamp=d;previousTrackLane=lane;
+        if(World.AlpineAt(d))SprayPlayerPowder(d);
+        trackMesh.vertices=trackVertices;
+        trackMesh.bounds=new Bounds(World.SampleGround(d,lane),new Vector3(120,120,120));
+    }
     void UpdateTracks(){
         if(IsMenu||Review)return;
         float d=Status.metres;
         SprayFromCarvingRiders(d);
         if(patrol==PatrolPhase.Walking&&d-previousStamp>=.65f){
             float side=(Mathf.FloorToInt((d-walkStart)/.65f)%2==0)?-.13f:.13f;
-            Stamp(lane+side,d,.16f,.33f);previousStamp=d;
+            Stamp(lane+side,d,.16f,.33f);previousStamp=d;previousTrackLane=lane;
             trackMesh.vertices=trackVertices;trackMesh.bounds=new Bounds(World.SampleGround(d,lane),new Vector3(120,120,120));
-        }else if(patrol!=PatrolPhase.Walking&&!airborne&&fall<=0&&rampHeight<.12f&&d-previousStamp>=.28f){
-            float len=Mathf.Clamp(d-previousStamp+.12f,.56f,1.65f);
-            if(World.AlpineAt(d))SprayPlayerPowder(d);
-            if(Hero=="bear"&&!BonusMode){Stamp(lane-.2f,d,.11f,len);Stamp(lane+.2f,d,.11f,len);}
-            else Stamp(lane,d,BonusMode?.63f:.34f,len);
-            previousStamp=d;trackMesh.vertices=trackVertices;
-            // The camera can only see recent tracks. Avoid culling from stale world-space bounds.
-            trackMesh.bounds=new Bounds(World.SampleGround(d,lane),new Vector3(120,120,120));
+        }else if(patrol!=PatrolPhase.Walking){
+            if(airborne||fall>0||rampHeight>=.12f||freeRideFalling)previousStamp=-1;
+            else CutTracks(d);
         }
         float age=Status.elapsed-lastLanding;
         if(age>=0&&age<.32f){

@@ -57,6 +57,8 @@ public partial class MountainRace {
     float menuYaw,menuVelocity,menuMouseX;
     float homePanelTop=1f;
     public void SetHomePanelTop(float value){homePanelTop=Mathf.Clamp01(value);}
+    float homeHeaderBottom;
+    public void SetHomeHeaderBottom(float value){homeHeaderBottom=Mathf.Clamp01(value);}
     bool spinHeld;
     string activeEquipment;
     static void Discard(UnityEngine.Object generated){
@@ -75,8 +77,8 @@ public partial class MountainRace {
         var quad=splash.GetComponent<MeshFilter>().sharedMesh;contact.AddComponent<MeshFilter>().sharedMesh=quad;
         var sr=contact.AddComponent<MeshRenderer>();sr.shadowCastingMode=ShadowCastingMode.Off;sr.receiveShadows=false;
         sr.sharedMaterial=new Material(Resources.Load<Shader>("MountainRaceSnow")){mainTexture=Resources.Load<Texture2D>("Art/Race-contact-shadow")};
-        menuShadow.localScale=new Vector3(1.70f,.98f,1);menuShadow.localRotation=Quaternion.Euler(90,0,0);
-        menuShadow.localPosition=new Vector3(0,.015f,0);
+        menuShadow.localScale=new Vector3(1.62f,1.17f,1);menuShadow.localRotation=Quaternion.Euler(90,0,0);
+        menuShadow.localPosition=new Vector3(.04f,.015f,0);
     }
     GameObject Instance(string key){
         if(instances.TryGetValue(key,out var existing)){existing.SetActive(true);return existing;}
@@ -95,11 +97,14 @@ public partial class MountainRace {
                 if(source==null)source=palette.entries[0];
                 string id=key+"/"+source.name;
                 if(!actorPaint.TryGetValue(id,out var paint)){
-                    paint=new Material(Resources.Load<Material>("SlopeLit"));paint.name=source.name;
+                    bool costume=source.name.StartsWith("tripo_material",StringComparison.Ordinal);
+                    paint=costume?new Material(Resources.Load<Shader>("Race/RiderCloth")):
+                        new Material(Resources.Load<Material>("SlopeLit"));
+                    paint.name=source.name;
                     Color color=new Color(source.rgba[0],source.rgba[1],source.rgba[2],source.rgba[3]);
                     paint.color=color.gamma;
                     if(!String.IsNullOrEmpty(source.texture))paint.mainTexture=Resources.Load<Texture2D>(source.texture);
-                    paint.SetFloat("_Smoothness",.22f);
+                    if(!costume)paint.SetFloat("_Smoothness",.22f);
                     if(source.name=="Headlamp"){paint.EnableKeyword("_EMISSION");paint.SetColor("_EmissionColor",new Color(1,.83f,.45f)*2);}
                     actorPaint.Add(id,paint);
                 }materials[i]=paint;
@@ -129,6 +134,7 @@ public partial class MountainRace {
         menuYaw=menuVelocity=0;spinHeld=false;
         ClearTracks();
         View.cullingMask=IsMenu?1<<8:~0;menuShadow.gameObject.SetActive(IsMenu);
+        Shader.SetGlobalFloat("_OwlPortrait",IsMenu?1:0);
         if(giftCrate&&!IsMenu)giftCrate.gameObject.SetActive(false);
         foreach(var joint in seatBones.Values)joint.localRotation=menuRest[joint];
         seatBones.Clear();
@@ -264,11 +270,16 @@ public partial class MountainRace {
         // Frame the rotating product above the shop sheet and the home hero beside the resort sign.
         float x=kit?.80f:head?0:.02f;
         float homeDistance=Mathf.Max(4.25f,1.96f/View.aspect);
+        // Fit the taller skis between Telegram's header and the actual hero selector.
+        if(homePanelTop<1 && homeHeaderBottom>0){
+            float room=Mathf.Max(.22f,homePanelTop-homeHeaderBottom-.038f);
+            homeDistance=Mathf.Max(homeDistance,1.80f/room);
+        }
         const float homeEyeHeight=1.39f;
         Vector3 eye=ground+actorRoot.rotation*new Vector3(x,head?1.50f:kit?1.55f:homeEyeHeight,kit?3.6f:head?1.56f:homeDistance);
         // Leave clearance for the planted ski tips above the actual phone menu and its safe area.
         float homeAim=.29f;
-        if(!kit&&!head&&homePanelTop<.68f){
+        if(!kit&&!head&&(homePanelTop<.68f||homeDistance>4.4f&&homePanelTop<1)){
             float floorAngle=-Mathf.Atan2(homeEyeHeight+.09f,homeDistance);
             float floorY=Mathf.Min(.57f,1-homePanelTop+.026f);
             float frameAngle=Mathf.Atan((2*floorY-1)*Mathf.Tan(View.fieldOfView*.5f*Mathf.Deg2Rad));
@@ -298,6 +309,8 @@ public partial class MountainRace {
         if(IsMenu){RenderMenu(dt);return;}
         float d=Status.metres,alt=Altitude;
         Vector3 ground=World.SampleGround(d,lane);
+        float contactStrength=.32f*(1-Mathf.SmoothStep(0,1,Mathf.Abs(alt)/.95f));
+        Shader.SetGlobalVector("_OwlSnowContact",new Vector4(ground.x,ground.y,ground.z,contactStrength));
         Vector3 forward=World.SampleGround(d+.35f,lane)-ground;
         Vector3 right=World.SampleGround(d,lane+.2f)-ground;
         var slopeUp=Vector3.Cross(forward,right).normalized;

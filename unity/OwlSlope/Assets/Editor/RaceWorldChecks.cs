@@ -56,6 +56,37 @@ public static class RaceWorldChecks {
         }finally{if(skin)UnityEngine.Object.Destroy(mesh);}
         return low;
     }
+    static void CheckStreamingSnow(RaceWorld world){
+        Mesh Surface(){
+            var run=world.transform.Find("Groomed run");
+            if(!run.gameObject.activeSelf)run=world.transform.Find("Free Ride · powder cirque");
+            return run.GetComponent<MeshFilter>().sharedMesh;
+        }
+        // Compare an incremental advance with a cold rebuild at the same coordinate.
+        // Visit the previous section again and vary the seed and surface dimensions.
+        foreach(var sample in new[]{
+            (1911,"normal",7980), (1911,"normal",16016),
+            (1911,"normal",31920), (1911,"normal",32102), (1911,"normal",36008),
+            (4903,"normal",32228), (4903,"normal",40558), (4903,"normal",8180),
+            (1911,"tubing",840), (1911,"sled",898)
+        }){
+            var (seed,mode,at)=sample;
+            world.Configure(seed,mode);
+            world.Refresh(at+280,0);
+            world.Refresh(at-28,0);
+            world.Refresh(at-14,0);
+            world.Refresh(at,0);
+            var live=Surface();
+            var vertices=live.vertices;var uv=live.uv;var colors=live.colors32;var triangles=live.triangles;
+            world.Configure(seed,mode);
+            world.Refresh(at,0);
+            var fresh=Surface();
+            Require(vertices.SequenceEqual(fresh.vertices)&&uv.SequenceEqual(fresh.uv)&&
+                colors.SequenceEqual(fresh.colors32)&&triangles.SequenceEqual(fresh.triangles),
+                "streaming snow diverged from cold build at "+mode+" "+seed+" "+at+" m");
+        }
+        Debug.Log("SNOW STREAM PASS: incremental mesh matches cold load across 10 seeks, two seeds and both bonuses");
+    }
     public static void CheckSnowContact(MountainRace race){
         var world=race.World;
         race.StartRace("{\"mode\":\"normal\",\"seed\":1911}");
@@ -215,6 +246,7 @@ public static class RaceWorldChecks {
             world.Refresh(1690,70);Require(world.Items.Any(o=>o.kind=="gift"),"tubing gift finish");
             world.Configure(1911,"sled");
             Require(world.Items.Any(o=>o.kind=="snowman")&&world.Items.Any(o=>o.kind=="gift"),"snowmobile targets and gifts");
+            CheckStreamingSnow(world);
             CheckSnowContact(race);
             RiderCourseChecks.Verify(race);
             RaceRouteChecks.Run(race);

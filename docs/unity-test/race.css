@@ -61,6 +61,7 @@ button small{display:block;font-size:10px;font-weight:500;margin-top:2px}
 #resultStats{white-space:pre-line}#resultRule{font-size:12px;color:#4d6874}
 #pauseSettings{display:grid;gap:5px}#panelBody .stat b{white-space:normal;text-align:right}
 .graphics-mode{display:flex;align-items:center;justify-content:space-between;gap:8px}.graphics-mode select{max-width:72%}
+@container (max-width:359px){.graphics-mode select{font-size:13px;padding-inline:4px}}
 #closePanel{width:38px;font-size:22px}.heading{border-bottom:1px solid #c4d3d9;padding-bottom:7px}
 #panelBody{display:grid;gap:7px}.stat{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #d8e0df;padding:5px 0;gap:9px}.stat b{white-space:nowrap}
 label input[type=range]{width:100%;accent-color:#226b90}
@@ -78,15 +79,15 @@ details{border-radius:6px;background:#f1fcffb8}details summary{cursor:pointer;pa
 #mast .record-pill{max-width:47%}#mast .wallet-pill{max-width:34%}#mast strong{overflow:hidden;text-overflow:ellipsis}
 #mast #menuRank{font-size:11px;color:#bceaff}#mast #menuRank:empty{display:none}#mast .settings-key{margin-left:auto;width:44px;padding:3px;border-radius:50%;font-size:26px}
 #giftCrate{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.sheet.home{--home-lift:clamp(20px,3.5cqh,36px);bottom:var(--home-lift);width:min(476px,100%);overflow:visible;background:none;border:0;box-shadow:none;gap:clamp(7px,1.25vh,13px);padding:0 5px 2px;color:white}
+.sheet.home{--home-lift:clamp(20px,3.5cqh,36px);bottom:var(--home-lift);width:min(476px,100%);container:home / inline-size;overflow:visible;background:none;border:0;box-shadow:none;gap:clamp(7px,1.25vh,13px);padding:0 5px 2px;color:white}
 .sheet.home::before{content:"";position:absolute;inset:-38px -22px calc(0px - var(--home-lift) - var(--safe-bottom));background:linear-gradient(transparent,#123b696b 45%,#0b2b57e8);z-index:-1;pointer-events:none}
 .home .picks{justify-content:center;gap:10px}
 .home .picks button{flex:0 1 153px;border-radius:26px;gap:8px;padding:3px 8px 3px 3px;min-height:43px;border:1px solid #d1e7ff9c;color:white;background:#112e50ea;box-shadow:0 2px 7px #0a254b44;font-size:16px}
 .home .picks button[aria-pressed=true]{border-color:#c6f1ff;color:white;background:linear-gradient(145deg,#198bda,#095da9);box-shadow:0 0 0 2px #62caff80}
 .picks img{width:37px;height:37px;border-radius:50%;border:1px solid #dcf2ff}.picks small{font-size:9px;color:#d9f3ff;white-space:nowrap;max-width:100%;overflow:hidden}.picks span{min-width:0}
 .home .start-row{justify-content:center}.home #play,.sheet .primary{background:linear-gradient(#ffb92b,#fa8206 81%);border:1px solid #ffe2a5;box-shadow:inset 0 2px #ffe5ac,inset 0 -3px #d36a03,0 3px 6px #10244855;color:#fff}
-.home #play{position:relative;flex:0 1 334px;min-height:clamp(47px,6.8vh,61px);font-size:clamp(25px,7vw,32px);border-radius:17px;text-shadow:0 2px #9c4d0a}
-#play span{position:absolute;right:18px;top:50%;transform:translateY(-50%);font-size:.82em}
+.home #play{min-height:clamp(47px,6.8vh,61px);font-size:clamp(16px,7cqw,30px);white-space:nowrap;border-radius:17px;text-shadow:0 2px #9c4d0a}
+#play span{font-size:.82em}
 .utilities{gap:0}.utilities button,.home .rules-link{background:none;border:0;border-radius:8px;box-shadow:none;color:#fff;text-shadow:0 1px 3px #0c2851}
 .utilities button{min-height:48px;font-size:12px}.utilities svg{display:block;width:26px;height:26px;margin:0 auto 4px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .home .rules-link{justify-self:center;min-width:164px;min-height:44px;padding:0 17px;border:1px solid #a5cee5ad;border-radius:23px;background:#153a5be8;color:#f3faff;font-size:14px;text-decoration:none}
@@ -114,7 +115,14 @@ details{border-radius:6px;background:#f1fcffb8}details summary{cursor:pointer;pa
 
 .home .start-row{display:grid;grid-template-columns:1fr 1.12fr;gap:7px;align-items:stretch}
 .home .start-row #play,.home .start-row #crateEntry{width:100%;min-width:0;margin:0;padding:5px 3px;line-height:1.08}
-.home #crateEntry{color:#fff5da;background:linear-gradient(#396649,#214b46);border:1px solid #e8c278;font-weight:800;font-size:clamp(13px,3.8vw,18px)}
+.home #crateEntry{color:#fff5da;background:linear-gradient(#396649,#214b46);border:1px solid #e8c278;font-weight:800;font-size:clamp(12px,4.2cqw,18px)}
+@container home (max-width:280px){
+  .home .picks{gap:5px}
+  .home .picks button{font-size:14px;gap:4px;padding-right:3px}
+  .picks img{width:26px;height:26px}
+  .utilities button{font-size:clamp(9px,4.1cqw,11px)}
+  #play span{display:none}
+}
 #panel[data-view="crate"]{max-width:380px}
 .crate-lap{display:grid;grid-template-columns:46px 1fr 46px;align-items:center;text-align:center;gap:8px}
 .crate-lap strong{font-size:clamp(22px,6vw,32px)}.crate-lap button{font-size:26px;line-height:1.1;min-height:44px}

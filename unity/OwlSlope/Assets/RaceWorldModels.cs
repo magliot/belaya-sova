@@ -8,6 +8,24 @@ using UnityEngine.Rendering;
 // Meshes are baked from the approved game factories, so cloned people keep their skis,
 // baked equipment pose, original UV transforms, diffuse maps and turning morph targets.
 public partial class RaceWorld {
+    // Unity copies blend shape names into managed strings. Read each name once
+    // for the shared mesh, including poses baked by AddRiderPoses.
+    internal sealed class PoseSlots {
+        public readonly string[] names;
+        public readonly int compression,pressure,reachLeft,reachRight,carve,absorb;
+        public PoseSlots(Mesh mesh){
+            names=new string[mesh.blendShapeCount];
+            for(int i=0;i<names.Length;i++)names[i]=mesh.GetBlendShapeName(i);
+            compression=Array.IndexOf(names,"0");pressure=Array.IndexOf(names,"1");
+            reachLeft=Array.IndexOf(names,"ReachLeft");reachRight=Array.IndexOf(names,"ReachRight");
+            carve=Array.IndexOf(names,"Carve");absorb=Array.IndexOf(names,"Absorb");
+        }
+    }
+    static readonly Dictionary<Mesh,PoseSlots> poseSlots=new Dictionary<Mesh,PoseSlots>();
+    static PoseSlots MeshPoses(Mesh mesh){
+        if(!poseSlots.TryGetValue(mesh,out var poses))poseSlots[mesh]=poses=new PoseSlots(mesh);
+        return poses;
+    }
     sealed class Model {
         public Mesh mesh;
         public Material[] materials;

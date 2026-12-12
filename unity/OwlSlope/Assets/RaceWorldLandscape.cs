@@ -91,6 +91,16 @@ public partial class RaceWorld {
         foreach(var tile in valleyTiles)if(tile!=null){tile.index=int.MinValue;tile.root.SetActive(false);}
     }
     void OnDestroy(){
+        foreach(var mesh in rampMeshes)if(mesh)DisposeOwned(mesh);
+        foreach(var item in Items)if(item.printMesh)DisposeOwned(item.printMesh);
+        if(terrain)DisposeOwned(terrain);
+        if(alpineMesh)DisposeOwned(alpineMesh);
+        if(pisteMat)DisposeOwned(pisteMat);
+        if(bankMat)DisposeOwned(bankMat);
+        if(packedMat)DisposeOwned(packedMat);
+        if(alpinePowder)DisposeOwned(alpinePowder);
+        if(alpineExposed)DisposeOwned(alpineExposed);
+        if(cablePaint)DisposeOwned(cablePaint);
         foreach(var tile in valleyTiles)if(tile!=null){
             DisposeOwned(tile.mesh);if(tile.stand)DisposeOwned(tile.stand);
         }

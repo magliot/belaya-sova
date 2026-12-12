@@ -1,7 +1,8 @@
 (function(){
   'use strict';
   const $=id=>document.getElementById(id), canvas=$('slope'), release=window.mountainRelease;
-  if(!release||!window.MountainSaves||!window.MountainEquipment)return;
+  if(!release||!window.MountainSaves||!window.MountainEquipment||
+     !window.CrateLayoutData||!window.CrateMap||!window.MountainCrateRace)return;
   const testTools=(release.channel==='test'||release.channel==='progression')&&!!$('review');
   const app=window.Telegram?.WebApp?.initData?window.Telegram.WebApp:null;
   const names={owl:'Сова',bear:'Мишаня'};
@@ -44,6 +45,8 @@
     else player.SendMessage('Mountain race',name,arg);
   }
   function setText(id,text){const el=$(id),v=String(text);if(el.textContent!==v)el.textContent=v;}
+  // A HUD snapshot arrives about ten times a second. Avoid mutating hidden panels on every tick.
+  function setHidden(id,hidden){$(id).toggleAttribute('hidden',hidden);}
   const inRace=()=>snapshot?.phase==='play'||snapshot?.phase==='review';
   function changed(){
     sound('settings',profile.data);
@@ -92,7 +95,7 @@
     setText('metres',(s.crateLap?s.scoreDistance:metres)+' м');setText('pace',kmh+' км/ч');
     $('speedometer').style.setProperty('--needle',(Math.min(1,kmh/180)*156-78)+'deg');
     $('speedometer').classList.toggle('boosting',!!s.boost);
-    $('multiplier').hidden=!bonus||!(s.multiplier>1);if(bonus&&s.multiplier>1)setText('multiplier','×'+s.multiplier);
+    setHidden('multiplier',!bonus||!(s.multiplier>1));if(bonus&&s.multiplier>1)setText('multiplier','×'+s.multiplier);
     const action=actions[s.fisAction]||'';
     const stage=bonus?modes[mode]+' · '+Math.max(0,Math.ceil(75-s.elapsed))+' с':
       'Круг '+(s.crateLap||1+Math.floor(metres/lapLength()))+' · '+(s.stage+1)+'/9 · '+stages[s.stage%stages.length];
@@ -105,7 +108,7 @@
     else if(s.magnetSeconds>0)status='🧲 Магнит · '+s.magnetSeconds.toFixed(1)+' с';
     else if(s.nextLetter)status='Буква «'+s.nextLetter+'» '+(s.letterSide<0?'←':'→');
     else if(mode==='tubing')status=['Открытый склон','Еловый лес','Закат над бухтой'][s.bonusLocation||0]+' · ворота '+(s.gates||0);
-    setText('rideStatus',status);$('rideStatus').hidden=!status;
+    setText('rideStatus',status);setHidden('rideStatus',!status);
     setText('score',s.score);$('score').style.setProperty('--digits',String(s.score).length);
     setText('coins',s.coins);$('coins').classList.toggle('many',s.coins>=1000);
     const helmets=$('helmets'),label='Каски '+s.helmets+' из '+helmets.childElementCount;
@@ -135,14 +138,17 @@
     rewardFeedback(s,prev);
     const home=s.phase==='menu',review=testTools&&s.mode==='review'&&s.phase==='review';
     if(!home)panel='';
-    $('mast').hidden=!home||!!panel;$('menu').hidden=!home||!!panel;
-    $('previewHint').hidden=!home||panel!=='shop'||shopItem==='supplies';
-    $('panel').hidden=!home||!panel;$('hud').hidden=s.phase!=='play'&&s.phase!=='pause'&&!review;
-    $('pause').hidden=review||s.phase==='pause';$('paused').hidden=s.phase!=='pause';
-    if(testTools)$('review').hidden=!review;
+    setHidden('mast',!home||!!panel);
+    setHidden('menu',!home||!!panel);
+    setHidden('previewHint',!home||panel!=='shop'||shopItem==='supplies');
+    setHidden('panel',!home||!panel);
+    setHidden('hud',s.phase!=='play'&&s.phase!=='pause'&&!review);
+    setHidden('pause',review||s.phase==='pause');
+    setHidden('paused',s.phase!=='pause');
+    if(testTools)setHidden('review',!review);
     const finished=s.phase==='over'||s.phase==='finish';
-    if(!finished)$('shareSheet').hidden=true;
-    $('result').hidden=!finished||!$('shareSheet').hidden;
+    if(!finished)setHidden('shareSheet',true);
+    setHidden('result',!finished||!$('shareSheet').hidden);
     if(home){
       updateMenu();
       if(prev?.phase!=='menu'){
@@ -160,7 +166,7 @@
     }
     if(s.phase==='pause'){
       if(prev?.phase!=='pause')$('pauseSettings').replaceChildren(graphicsControl(),...volumeSliders());
-      setText('pausedDist',modes[s.mode]+' · '+Math.floor(s.metres)+' м'+(testTools?' · трасса № '+s.seed:''));
+      setText('pausedDist',modes[s.mode]+' · '+(s.crateLap?s.scoreDistance:Math.floor(s.metres))+' м'+(testTools?' · трасса № '+s.seed:''));
       setText('exitPaused',run?.practice?'К осмотру':s.metres>=30?'Завершить заезд':'В меню');$('pauseSense').value=profile.data.sens;setText('pauseSenseValue',profile.data.sens);
     }
     if(s.phase==='play'&&s.message&&s.message!==prev?.message){
@@ -169,7 +175,7 @@
         (s.magnetSeconds>0&&s.message.startsWith('Магнит'));
       $('notice').hidden=onTimer;
       if(!onTimer){setText('notice',s.message);noticeTimer=setTimeout(()=>{$('notice').hidden=true;},1250);}
-    }else if(s.phase!=='play')$('notice').hidden=true;
+    }else if(s.phase!=='play')setHidden('notice',true);
     if(s.phase!==prev?.phase){
       backUI();
       if(app?.isVersionAtLeast?.('6.2')){if(s.phase==='play')app.enableClosingConfirmation();else app.disableClosingConfirmation();}
@@ -303,8 +309,11 @@
   function suspended(){if(run&&snapshot?.phase!=='pause')requestPause=true;pause();}
   function fitHomeMenu(){
     if(!ready||$('menu').hidden)return;
-    const screen=canvas.getBoundingClientRect(),controls=$('menu').getBoundingClientRect();
-    if(screen.height>0)command('SetHomePanelTop',controls.width<screen.width*.5?1:(controls.top-screen.top)/screen.height);
+    const screen=canvas.getBoundingClientRect();
+    if(screen.height<=0)return;
+    const controls=$('menu').getBoundingClientRect(),header=$('mast').getBoundingClientRect();
+    command('SetHomeHeaderBottom',(header.bottom+6-screen.top)/screen.height);
+    command('SetHomePanelTop',controls.width<screen.width*.5?1:(controls.top-screen.top)/screen.height);
   }
   function sizeRenderTarget(){
     const ratio=Math.min(window.devicePixelRatio||1,1.5)*(lightweightGraphics ? .88 : 1);
@@ -313,11 +322,17 @@
     if(canvas.width!==width)canvas.width=width;
     if(canvas.height!==height)canvas.height=height;
   }
+  let viewportFrame=0;
   function restoreViewport(){
+    // Rotation sends window, visualViewport and Telegram updates for the same frame.
+    if(!viewportFrame)viewportFrame=requestAnimationFrame(applyViewport);
+  }
+  function applyViewport(){
+    viewportFrame=0;
     const height=app?.viewportHeight||window.visualViewport?.height||window.innerHeight;
     if(height>0)document.documentElement.style.setProperty('--mountain-height',Math.round(height)+'px');
     sizeRenderTarget();
-    requestAnimationFrame(fitHomeMenu);
+    fitHomeMenu();
   }
   function back(){
     const dialog=document.querySelector('dialog[open]');if(dialog){dialog.close();return;}
@@ -677,7 +692,7 @@
   window.addEventListener('pagehide',suspended);window.addEventListener('blur',suspended);
   if(window.ResizeObserver){
     const observer=new ResizeObserver(fitHomeMenu);
-    observer.observe($('menu'));observer.observe($('safe'));
+    observer.observe($('menu'));observer.observe($('safe'));observer.observe($('mast'));
   }
   window.addEventListener('resize',restoreViewport);window.visualViewport?.addEventListener('resize',restoreViewport);
   if(app){
@@ -687,7 +702,7 @@
     app.ready();app.expand();if(app.isVersionAtLeast('7.7'))app.disableVerticalSwipes();
     if(app.isVersionAtLeast('8.0')&&/android|ios/i.test(app.platform))app.requestFullscreen();
   }
-  restoreViewport();
+  applyViewport();
   if(crate.pending)crate.flush().catch(()=>{});
   function failed(error,message){
     if(pendingStart){clearTimeout(pendingStart.timeout);pendingStart=null;}

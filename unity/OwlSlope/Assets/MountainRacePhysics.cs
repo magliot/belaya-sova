@@ -139,8 +139,9 @@ public partial class MountainRace {
         if(!BonusMode)ChooseAirPose(airMax-airTime,true);
         Notice(prizeLine?"Два трюка за полёт":trickLine?"Тап в воздухе — оборот":"Прыжок!","jump");
     }
-    float FlightHeight(float d){
-        if(parkFlight&&World.AlpineAt(Status.metres))return Mathf.Max(0,FreeRideClearance(d,lane));
+    float FlightHeight(float d)=>FlightHeight(d,lane);
+    float FlightHeight(float d,float atLane){
+        if(parkFlight&&World.AlpineAt(Status.metres))return Mathf.Max(0,FreeRideClearance(d,atLane));
         float t=parkFlight?Mathf.Clamp01((d-flightStart)/Mathf.Max(.01f,flightSpan)):Mathf.Clamp01(airTime/Mathf.Max(.01f,airMax));
         if(!parkFlight)return lipHeight*(1-t)+flightLift*Mathf.Sin(Mathf.PI*t);
         return RaceWorld.KickerArc(t,lipHeight,flightLift);

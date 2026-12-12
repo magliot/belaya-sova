@@ -65,13 +65,18 @@ async function main(){
     assert.match(await page.locator('.crate-lap').innerText(),/Круг 2/);
     await page.screenshot({path:path.join(evidence,'lap2.png')});
     const bounds=await page.locator('#crateGo').boundingBox();assert(bounds.y>=0&&bounds.y+bounds.height<=565);
+    await go();await page.waitForFunction(()=>ride.crateLap===2&&ride.scoreDistance>=12);
+    await page.locator('#pause').tap();await page.waitForFunction(()=>ride.phase==='pause');
+    const lap2=await page.evaluate(()=>[ride.metres,ride.scoreDistance,document.getElementById('pausedDist').textContent]);
+    assert(lap2[0]>=36000&&lap2[1]<36000&&lap2[2].includes(' · '+lap2[1]+' м'),'Paused distance must match the selected lap');
+    await menu();await panel();
     await page.getByRole('button',{name:'Предыдущий круг'}).tap();assert.match(await page.locator('.crate-lap').innerText(),/Круг 1/);
     for(let s=0;s<9;s++)for(let i=0;i<map.spots(1,s,false).length;i++)map.collect(state.marks,1,s*1000+i);
     state.fruit=3648;state.giftFruit=3988;
     await menu();await panel();await page.getByRole('button',{name:'Предыдущий круг'}).tap();assert.equal(await page.locator('#crateGo').innerText(),'Тренировка');await go();
     assert.equal(await page.evaluate(()=>ride.crateLap),1);
     assert.deepEqual(errors,[]);assert(calls.includes('crateStart')&&calls.includes('crateSync'));
-    console.log(JSON.stringify({version:'2026-12-05a',hits,replay,viewport:'384x832 / 320x565',training:true}));
+    console.log(JSON.stringify({version:fs.readFileSync(path.resolve(__dirname,'../docs/version.txt'),'utf8').trim(),hits,replay,viewport:'384x832 / 320x565',training:true}));
   }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

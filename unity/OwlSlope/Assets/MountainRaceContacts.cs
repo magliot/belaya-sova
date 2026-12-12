@@ -44,7 +44,8 @@ public partial class MountainRace {
     bool TouchAir(RaceItem o,float before,float fromLane,float radius){
         if(!airborne||before>=o.distance||Status.metres<o.distance)return false;
         float k=(o.distance-before)/Mathf.Max(.001f,Status.metres-before);
-        float dx=Mathf.Lerp(fromLane,lane,k)-o.lane,dy=FlightHeight(o.distance)+.9f-o.height;
+        float atLane=Mathf.Lerp(fromLane,lane,k);
+        float dx=atLane-o.lane,dy=FlightHeight(o.distance,atLane)+.9f-o.height;
         return dx*dx+dy*dy<radius*radius;
     }
     float SurfaceHeight(RaceItem o,float d){
@@ -80,12 +81,23 @@ public partial class MountainRace {
         // Clip to the rider's vertical reach before finding the closest point on the snow.
         if(!ClipContact(previousAltitude-item.previousOffset,Altitude-item.offset,
             height-2.2f,height+.7f,ref enter,ref exit))return false;
+        return ClosestSweepSquared(item,before,fromLane,enter,exit)<=radius*radius;
+    }
+    float ClosestSweepSquared(RaceItem item,float before,float fromLane,float enter,float exit){
         var start=new Vector2(fromLane-(item.positioned?item.previousLane:item.lane),
                               before-(item.positioned?item.previousDistance:item.distance));
         var end=new Vector2(lane-item.lane,Status.metres-item.distance);
         var delta=end-start;
         float t=Mathf.Clamp(-Vector2.Dot(start,delta)/Mathf.Max(.000001f,delta.sqrMagnitude),enter,exit);
-        return (start+delta*t).sqrMagnitude<=radius*radius;
+        return (start+delta*t).sqrMagnitude;
+    }
+    bool TouchBonusSnowman(RaceItem item,float before,float fromLane){
+        float enter=0,exit=1;
+        const float reach=1.5f;
+        float altitude=Altitude;
+        if(previousAltitude>=reach&&altitude>=reach)return false;
+        if(!ClipContact(previousAltitude,altitude,float.NegativeInfinity,reach,ref enter,ref exit))return false;
+        return ClosestSweepSquared(item,before,fromLane,enter,exit)<reach*reach;
     }
     bool TouchesBody(RaceItem o,float before,float fromLane,float halfWidth,float halfLength,float height,float post,bool round){
         // Both bodies move during a physics tick. Clip first to the height interval,
@@ -115,16 +127,19 @@ public partial class MountainRace {
         o.touchingPlayer=hit;
         return hit;
     }
-    void UpdateRidingSurface(float before,float d){
+    void UpdateRidingSurface(float before,float fromLane,float d){
         rampHeight=rampPhase=0;
         if(airborne||fall>0)return;
         foreach(var o in World.Items){
-            if(o.consumed||(o.kind!="ramp"&&o.kind!="rail")||Mathf.Abs(lane-o.lane)>=o.width*.5f)continue;
+            if(o.consumed||(o.kind!="ramp"&&o.kind!="rail"))continue;
             float halfLength=o.length*.5f,end=o.distance+halfLength;
-            if(Mathf.Abs(d-o.distance)<=halfLength){
+            if(Mathf.Abs(d-o.distance)<=halfLength&&Mathf.Abs(lane-o.lane)<o.width*.5f){
                 rampHeight=SurfaceHeight(o,d);rampPhase=Mathf.Clamp01((d-o.distance)/o.length+.5f);o.ridden=true;
             }
             if(before>=end||d<end)continue;
+            // A diagonal line may leave or enter the ramp width after crossing its lip.
+            float atLip=Mathf.Lerp(fromLane,lane,Mathf.InverseLerp(before,d,end));
+            if(Mathf.Abs(atLip-o.lane)>=o.width*.5f)continue;
             if(o.kind=="ramp"){BeginFlight(o);rampHeight=0;return;}
             if(o.ridden&&!o.judged){o.judged=true;Status.grinds++;bonusPoints+=120*Mult;Notice(CourseMode=="normal"?"Скольжение по боксу":"Бокс +"+120*Mult,"trickDone");}
         }
@@ -161,7 +176,7 @@ public partial class MountainRace {
             FreeRideContact(before,fromLane);
             if(freeRideFalling)return;
         }
-        else UpdateRidingSurface(before,d);
+        else UpdateRidingSurface(before,fromLane,d);
         Status.boulderChasing=false;Status.boulderNear=0;Status.engineNear=0;Status.enginePan=0;
         foreach(var o in World.Items){
             if(o.consumed)continue;
@@ -268,7 +283,7 @@ public partial class MountainRace {
               case "aid":
                 if(TouchPickup(o,before,fromLane,1.3f)){o.Consume();Status.aidKits++;bonusPoints+=80*Mult;Notice("Аптечка +1","power");}break;
               case "snowman":
-                if(BonusMode&&Altitude<1.5f&&square<2.25f){ScatterSnowman(o);o.Consume();Status.snowmen++;BonusReward(90);Notice("Снеговик!","smash");}
+                if(BonusMode&&TouchBonusSnowman(o,before,fromLane)){ScatterSnowman(o);o.Consume();Status.snowmen++;BonusReward(90);Notice("Снеговик!","smash");}
                 else if(o.variant=="snowman")HandleSolid(o,before,fromLane,.89f,.72f,2.50f,0,true);
                 else HandleSolid(o,before,fromLane,.62f,.52f,1.67f,0,true);break;
               case "ball":
@@ -278,7 +293,8 @@ public partial class MountainRace {
               case "dog":
                 HandleSolid(o,before,fromLane,.20f,.40f,.8f,0,true);break;
               case "mogul":
-                if(!airborne&&square<Mathf.Pow(.45f+o.width*.5f,2)){
+                float moundRadius=.45f+o.width*.5f;
+                if(!airborne&&ClosestSweepSquared(o,before,fromLane,previousAltitude>0?1:0,1)<moundRadius*moundRadius){
                     if(Hero=="bear"||boost>0){BreakSnowMound(o);o.Consume();bonusPoints+=15;Cue("smash");}
                     else if(!o.judged){o.judged=true;slow=Mathf.Max(slow,.25f);rampHeight=Mathf.Max(rampHeight,.24f);}
                 }break;

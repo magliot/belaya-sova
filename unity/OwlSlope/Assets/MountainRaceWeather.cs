@@ -118,6 +118,7 @@ public partial class MountainRace {
             sun.transform.rotation=Quaternion.Euler(Mathf.Lerp(38,42,powder),Mathf.Lerp(-38,-109,powder),0);
             previousSkyFrom=from;previousSkyTo=to;previousSkyMix=mix;
             raceSky.SetFloat("_Powder",powder);
+            trackPaint.color=Color.Lerp(new Color(.72f,.81f,.94f,.42f),new Color(.14f,.22f,.34f,.44f),night);
             var a=skies[from];var b=skies[to];
             Color horizon=Color.Lerp(a.horizon,b.horizon,mix);
             sun.color=Color.Lerp(a.sun,b.sun,mix);sun.intensity=Mathf.Lerp(a.sunlight,b.sunlight,mix);

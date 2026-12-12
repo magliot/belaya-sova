@@ -23,7 +23,7 @@ Shader "Owl/Night course marker" {
                 half profile;
                 if(_Ring>.5h)profile=1-abs(2*i.band-1);
                 else profile=saturate(dot(normalize(i.normal),GetWorldSpaceNormalizeViewDir(i.world)));
-                half glow=_Ring>.5h?profile*profile:.42h*profile*profile*(1-.69h*smoothstep(.83h,.97h,profile));
+                half glow=_Ring>.5h?profile*profile:.68h*profile*profile*(1-.56h*smoothstep(.83h,.97h,profile));
                 half core=smoothstep(.83h,1.h,profile);
                 half visible=1-smoothstep(44.,72.,distance(i.world,_WorldSpaceCameraPos));
                 return half4(lerp(_Tint.rgb,half3(1,.97,.78),core*.48h),glow*visible*_OwlNight);

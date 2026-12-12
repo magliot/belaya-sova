@@ -78,16 +78,26 @@ async function main(){
     giftFruit=10030;await reopen();await crate(10030,10,'Ящик наполнен');
     await page.screenshot({path:path.join(evidence,'full.png')});
     giftIssued=true;await reopen();await crate(10030,10,'Подарок выдан');
-    for(const size of [{width:320,height:565},{width:384,height:832}]){
+    for(const size of [{width:320,height:565},{width:568,height:320},{width:384,height:832}]){
       await page.setViewportSize(size);
       await page.waitForFunction(size=>{
         const app=document.querySelector('#app').getBoundingClientRect();
         return Math.abs(app.height-size.height)<1&&Math.abs(app.width-size.width)<1;
       },size);
-      for(const selector of ['#play','.settings-key']){
+      for(const selector of ['#play','#crateEntry','.settings-key']){
         const rect=await page.locator(selector).boundingBox();
         assert(rect&&rect.x>=0&&rect.x+rect.width<=size.width&&rect.y>=0&&rect.y+rect.height<=size.height,selector+' outside '+JSON.stringify(size)+': '+JSON.stringify(rect));
       }
+      const readable=await page.locator('#play').evaluate(async button=>{
+        await document.fonts.ready;
+        const label=document.createRange();
+        label.selectNodeContents(button.firstChild);
+        const text=label.getBoundingClientRect(),box=button.getBoundingClientRect();
+        const arrow=button.querySelector('span').getBoundingClientRect();
+        return text.left>=box.left&&text.right<=box.right&&
+          (!arrow.width||(arrow.left>=text.right-.5&&arrow.right<=box.right));
+      });
+      assert(readable,'Start label overlaps arrow or spills into crate button at '+JSON.stringify(size));
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       await page.screenshot({path:path.join(evidence,'menu-'+size.width+'.png')});
     }

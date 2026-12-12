@@ -91,10 +91,11 @@ public partial class MountainRace {
         // On short screens keep the front slat clear of the hero buttons.
         float footY=View.WorldToViewportPoint(ground).y;
         float y=Mathf.Max(footY-.058f,1f-homePanelTop+.054f);
-        var ray=View.ViewportPointToRay(new Vector3(.772f,y,0));
+        bool sideMenu=homePanelTop>=.999f&&View.aspect>=1.2f;
+        var ray=View.ViewportPointToRay(new Vector3(sideMenu?.22f:.772f,y,0));
         if(!new Plane(Vector3.up,ground).Raycast(ray,out float hit))return;
         giftCrate.position=ray.GetPoint(hit);
-        giftCrate.localRotation=Quaternion.Euler(0,-10,0);
+        giftCrate.localRotation=Quaternion.Euler(0,sideMenu?-19:-10,0);
         float depth=View.WorldToViewportPoint(giftCrate.position).z;
         float frameWidth=2f*depth*Mathf.Tan(View.fieldOfView*.5f*Mathf.Deg2Rad)*View.aspect;
         giftCrate.localScale=Vector3.one*Mathf.Min(.27f,frameWidth*.32f/2.78f);

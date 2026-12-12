@@ -35,6 +35,10 @@ public sealed class RaceItem {
     internal int printCount=-1;
     public Renderer Visual=>obj?(variant=="trainingCones"?obj.GetComponentInChildren<Renderer>():obj.GetComponent<Renderer>()):null;
     internal SkinnedMeshRenderer skin;
+    internal RaceWorld.PoseSlots poses;
+    internal int anchorChunk=int.MinValue;
+    internal Vector3 snowAnchor;
+    internal float anchorHeading;
     internal ParticleSystem spray;
     public void Consume(){consumed=true;if(obj)obj.SetActive(false);}
 }
@@ -81,9 +85,6 @@ public partial class RaceWorld : MonoBehaviour {
     void Release(RaceItem item){
         if(item.prints){DisposeOwned(item.printMesh);DisposeOwned(item.prints);}
         if(!item.obj)return;
-        if(item.kind=="ramp"||item.kind=="rail"){
-            item.obj.SetActive(false);DisposeOwned(item.obj.GetComponent<MeshFilter>().sharedMesh);DisposeOwned(item.obj);return;
-        }
         if(!pool.TryGetValue(item.variant,out var stack))pool[item.variant]=stack=new Stack<GameObject>();
         item.obj.SetActive(false);stack.Push(item.obj);
     }
@@ -140,8 +141,9 @@ public partial class RaceWorld : MonoBehaviour {
         var o=new RaceItem{kind=kind,variant=visual??kind,distance=d,originD=d,lane=x,originX=x,width=width,height=height};Items.Add(o);return o;
     }
     GameObject GetVisual(RaceItem o){
-        if(o.kind=="ramp"||o.kind=="rail")return Ramp(o);
-        if(pool.TryGetValue(o.variant,out var stack)&&stack.Count>0){var reuse=stack.Pop();reuse.SetActive(true);return reuse;}
+        var reuse=pool.TryGetValue(o.variant,out var stack)&&stack.Count>0?stack.Pop():null;
+        if(o.kind=="ramp"||o.kind=="rail")return Ramp(o,reuse);
+        if(reuse){reuse.SetActive(true);return reuse;}
         if(o.variant=="trainingCones")return CreateConePair();
         if(o.kind=="snowBoulder")return MakeSnowBoulder();
         return o.variant.StartsWith("forestCard")?ForestCard(o.variant):CreateVisual(o.variant,transform);
@@ -149,8 +151,10 @@ public partial class RaceWorld : MonoBehaviour {
     void Place(RaceItem o){
         if(o.ScoringPlane)return; // The two physical posts are individually grounded.
         if(o.obj&&!Moves(o.kind))return;
-        if(!o.obj){
+        bool entering=!o.obj;
+        if(entering){
             o.obj=GetVisual(o);o.skin=o.obj.GetComponent<SkinnedMeshRenderer>();o.obj.name=o.kind+" · "+o.variant;
+            if(o.skin)o.poses=MeshPoses(o.skin.sharedMesh);
             MarkBundle(o);
             if(o.variant=="trainingCones"){StandCones(o);return;}
             if(o.kind=="festivalFountain")StartFountain(o);
@@ -164,13 +168,21 @@ public partial class RaceWorld : MonoBehaviour {
             }
         }
         bool onRunners=o.kind=="tube"||o.kind=="npc"||o.kind=="cat"||o.kind=="snowmobile";
+        // Pickups bob and spin in place. Resample on a mesh change or when the
+        // magnet pulls the fruit, including during frames with multiple physics ticks.
+        bool fixedAnchor=!onRunners&&o.kind!="snowBoulder"&&o.distance==o.originD&&o.lane==o.originX;
+        if(!fixedAnchor||o.anchorChunk!=chunk){
+            o.anchorChunk=fixedAnchor?chunk:int.MinValue;
+            o.snowAnchor=SnowSurface(o.distance,o.lane);
+            if(!onRunners&&o.kind!="snowBoulder")o.anchorHeading=HeadingAt(o.distance)*Mathf.Rad2Deg;
+        }
         Quaternion attitude;
         if(o.kind=="ramp"||o.kind=="rail")attitude=Quaternion.identity; // Mesh already follows the snow.
         else if(onRunners){
             // Yaw about the snow normal. Turning a downhill-facing mesh around must never reverse its bank or grade.
             float roll=o.kind=="tube"?o.lean*.15f:o.kind=="npc"&&!o.stand&&!o.sit?o.lean*.22f:o.lean;
             attitude=SnowFrame(o.distance,o.lane)*Quaternion.Euler(0,o.yaw,roll);
-        }else attitude=Quaternion.Euler(0,HeadingAt(o.distance)*Mathf.Rad2Deg+o.yaw,o.lean);
+        }else attitude=Quaternion.Euler(0,o.anchorHeading+o.yaw,o.lean);
         float y=o.offset;
         if(o.kind=="snowBoulder"){
             attitude=SnowFrame(o.distance,o.lane)*Quaternion.Euler(o.stride,0,0);
@@ -178,11 +190,13 @@ public partial class RaceWorld : MonoBehaviour {
         }
         if(o.air||o.kind=="ball"||o.kind=="letter")y+=o.height;
         else if(o.kind=="coin")y+=.6f;else if(o.kind=="thermos"||o.kind=="helmet"||o.kind=="magnet"||o.kind=="aid"||o.kind=="gift")y+=.84f;
-        o.obj.transform.SetPositionAndRotation(SnowSurface(o.distance,o.lane)+Vector3.up*y,attitude);
-        float sx=o.scale;
-        if(o.kind=="gate")sx=o.width/(o.stoneGate?3.9f:5);
-        if(o.kind=="fence")sx=o.width/5;
-        o.obj.transform.localScale=new Vector3(sx,o.scale,o.scale);
+        o.obj.transform.SetPositionAndRotation(o.snowAnchor+Vector3.up*y,attitude);
+        if(entering){
+            float sx=o.scale;
+            if(o.kind=="gate")sx=o.width/(o.stoneGate?3.9f:5);
+            if(o.kind=="fence")sx=o.width/5;
+            o.obj.transform.localScale=new Vector3(sx,o.scale,o.scale);
+        }
         if(o.skin){
             if(o.kind=="tube"){
                 float ripple=.5f+.5f*Mathf.Sin(o.distance*.94f+o.phase);
@@ -193,9 +207,9 @@ public partial class RaceWorld : MonoBehaviour {
                 return;
             }
             if(o.kind=="npc"&&!o.stand&&!o.sit&&!o.walker){PoseMovingRider(o);return;}
-            var m=o.skin.sharedMesh;
-            for(int i=0;i<m.blendShapeCount;i++){
-                var k=m.GetBlendShapeName(i);float v=k=="Carve"||k=="1"?o.lean/16:
+            var names=o.poses.names;
+            for(int i=0;i<names.Length;i++){
+                var k=names[i];float v=k=="Carve"||k=="1"?o.lean/16:
                     k=="Absorb"||k=="0"?.18f+Mathf.Abs(o.lean)/29:0;
                 if(o.kind=="dog"&&k.StartsWith("Run",StringComparison.Ordinal)){
                     float delta=Mathf.Abs(Mathf.Repeat(o.age*5.1f-(k[k.Length-1]-'0')+2,4)-2);
@@ -212,8 +226,8 @@ public partial class RaceWorld : MonoBehaviour {
         }
     }
     public static void PoseTubeRider(SkinnedMeshRenderer skin,float lean,float compression){
-        var mesh=skin.sharedMesh;
-        int carve=mesh.GetBlendShapeIndex("Carve"),absorb=mesh.GetBlendShapeIndex("Absorb");
+        var poses=MeshPoses(skin.sharedMesh);
+        int carve=poses.carve,absorb=poses.absorb;
         if(carve>=0)skin.SetBlendShapeWeight(carve,Mathf.Clamp(lean,-1,1)*100);
         if(absorb>=0)skin.SetBlendShapeWeight(absorb,Mathf.Clamp01(compression)*100);
     }

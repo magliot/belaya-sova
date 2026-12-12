@@ -7,10 +7,10 @@ public partial class RaceWorld {
         -112,-98,-87,-78,-70,-62,-55,-49,-44,-40,-36,-32,-29,-26,-23,-20,-18,-16,-14,-12,-10,-8,-6,-4,-2,0,
         2,4,6,8,10,12,14,16,18,20,23,26,29,32,36,40,44,49,55,62,70,78,87,98,112
     };
-    const int AlpineRows=151;
     const int FractureBand=16;
     GameObject alpineRun;
     Mesh alpineMesh;
+    Material alpinePowder,alpineExposed;
     readonly List<Vector3> alpineVertices=new List<Vector3>(6200);
     readonly List<Vector2> alpineUV=new List<Vector2>(6200);
     readonly List<Color32> alpineColors=new List<Color32>(8600);
@@ -141,11 +141,11 @@ public partial class RaceWorld {
         alpineMesh=new Mesh{name="Alpine snow, exposed slate and crevasses"};
         alpineMesh.MarkDynamic();alpineMesh.subMeshCount=3;
         alpineRun.AddComponent<MeshFilter>().sharedMesh=alpineMesh;
-        var powder=SnowPaint("Powder",new Color(.94f,.965f,1));
-        var exposed=new Material(Resources.Load<Shader>("Race/WorldObject"));
-        exposed.SetTexture("_BaseMap",Resources.Load<Texture2D>("Art/Powder"));
-        exposed.SetFloat("_Lit",.83f);
-        alpineRun.AddComponent<MeshRenderer>().sharedMaterials=new[]{powder,exposed,exposed};
+        alpinePowder=SnowPaint("Powder",new Color(.94f,.965f,1));
+        alpineExposed=new Material(Resources.Load<Shader>("Race/WorldObject"));
+        alpineExposed.SetTexture("_BaseMap",Resources.Load<Texture2D>("Art/Powder"));
+        alpineExposed.SetFloat("_Lit",.83f);
+        alpineRun.AddComponent<MeshRenderer>().sharedMaterials=new[]{alpinePowder,alpineExposed,alpineExposed};
     }
     static void AlpineFace(List<int> indices,int a,int b,int c,int d){
         indices.Add(a);indices.Add(b);indices.Add(c);
@@ -153,15 +153,24 @@ public partial class RaceWorld {
     }
     static Vector2 AlpineMap(float d,float x)=>new Vector2(x/7,d/12);
 
+    // Crevasse walls are appended after the support grid. Discard these faces
+    // before shifting the shared rows and cut the new visible window below.
+    static void RetainAlpineGrid<T>(List<T> values,int keep,int cols){
+        if(keep==0){values.Clear();return;}
+        int gridSize=SnowRows*cols;
+        values.RemoveRange(gridSize,values.Count-gridSize);
+        values.RemoveRange(0,(SnowRows-keep)*cols);
+    }
     void UpdateAlpineTerrain(float centre){
         if(!alpineRun)PrepareAlpineMesh();
         if(!alpineRun.activeSelf)alpineRun.SetActive(true);
-        alpineVertices.Clear();alpineUV.Clear();alpineColors.Clear();
         powderFaces.Clear();slateFaces.Clear();iceFaces.Clear();
         int cols=alpineLanes.Length;
-        if(snowVertices==null||snowVertices.Length!=AlpineRows*cols)snowVertices=new Vector3[AlpineRows*cols];
-        firstSnowRow=centre-50;
-        for(int row=0;row<AlpineRows;row++){
+        int keep=SlideSnowRows(centre,cols);
+        RetainAlpineGrid(alpineVertices,keep,cols);
+        RetainAlpineGrid(alpineUV,keep,cols);
+        RetainAlpineGrid(alpineColors,keep,cols);
+        for(int row=keep;row<SnowRows;row++){
             float d=firstSnowRow+row*2;
             SampleRoad(d);
             for(int j=0;j<cols;j++){
@@ -175,7 +184,7 @@ public partial class RaceWorld {
                 alpineColors.Add(MountainTint(d,alpineLanes[j],steepness));
             }
         }
-        for(int row=0;row<AlpineRows-1;row++){
+        for(int row=0;row<SnowRows-1;row++){
             float d=firstSnowRow+row*2;
             bool cut=TryFreeRideGap(d+1,out var gap)&&gap.lipD<d+2&&gap.endD>d;
             for(int j=0;j<cols-1;j++){

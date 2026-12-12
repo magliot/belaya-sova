@@ -1,7 +1,7 @@
 // Bake the approved Three.js factories once, with their original transforms and UVs.
 // The resulting static mesh streams and blend shapes are read by Unity, without Three.js at runtime.
 // Start tools/serve.cjs docs 8766, then run this file from the repository root.
-// After rebaking trees, run python tools/unity-world-forest.py to rebuild the approved bent crowns.
+// Forest cards and bent overhead trees come from unity-world-forest.py. Bake obstacle trees with build-snowy-trees.py.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {chromium}=require(process.env.DANCE_BROWSER_MODULE||'playwright');
 const root=path.resolve('unity/OwlSlope/Assets/Resources/Race');
@@ -29,7 +29,6 @@ for(let i=0;i<3;i++){
  specs['ring'+i]=['airRing',{radius:1.55,ringStyle:i}];
  specs['mound'+i]=['mogul',{profile:i}];
  specs['lamp'+i]=['kit',{model:'lamp18'+'ABC'[i]}];
- for(let f=0;f<3;f++)specs['tree'+f+i]=['tree',{pine:f===1,fir:f===2,treeStyle:i}];
 }
 for(const ch of Array.from(new Set('EMCOСОВАШАХТЕРСК')))specs['letter'+ch.charCodeAt(0)]=['letter',{ch}];
 

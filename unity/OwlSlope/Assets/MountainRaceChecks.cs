@@ -309,6 +309,31 @@ public partial class MountainRace {
         Check(HandleSolid(crossing,10,0,1.7f,.96f,3.2f,0,true)&&Status.helmets==0,"separate contact did not charge a second helmet");
         return "both heroes: side hits, clear passes, coffee, swept crossing, height and one helmet per contact";
     }
+    string VerifySweptEdges(){
+        // A 36 m/s diagonal crosses the lip 1/240 s into the step. On either
+        // side the final lane is already across the edge by the end of the tick.
+        foreach(int hz in new[]{60,90,120}){
+            foreach(int side in new[]{-1,1}){
+                RestartRide();Checkpoint(12000,0);
+                var ramp=World.Items.Find(o=>o.kind=="ramp"&&o.park&&o.distance>=12000);
+                Check(ramp!=null,"missing park lip for diagonal check");
+                float lip=ramp.distance+ramp.length*.5f,edge=ramp.lane+ramp.width*.5f;
+                float before=lip-.15f,fromLane=edge-side*.12f;
+                Status.metres=before+36f/hz;lane=fromLane+side*18f/hz;speed=36;
+                UpdateRidingSurface(before,fromLane,Status.metres);
+                Check(airborne==(side==1),"wrong takeoff across ramp edge at "+hz+" Hz");
+            }
+            var snowman=new RaceItem{distance=10};
+            float halfStep=39f/(2*hz);
+            Status.metres=10+halfStep;lane=1.495f;previousAltitude=rampHeight=0;airborne=false;
+            Check(TouchBonusSnowman(snowman,10-halfStep,lane),"grazing snowman missed at "+hz+" Hz");
+            lane=1.505f;
+            Check(!TouchBonusSnowman(snowman,10-halfStep,lane),"wide snowman pass at "+hz+" Hz");
+            lane=0;previousAltitude=rampHeight=2;
+            Check(!TouchBonusSnowman(snowman,10-halfStep,lane),"snowman hit during flyover at "+hz+" Hz");
+        }
+        return "diagonal ramp edges and bonus snowman sweeps at 60/90/120 Hz";
+    }
     string VerifyCourseMarkers(){
         foreach(string hero in new[]{"bear","owl"}){
             Menu();ChooseHero(hero);
@@ -485,8 +510,19 @@ public partial class MountainRace {
         Check(crateFruitMesh.GetIndexCount(0)==allCrateFruit.indexCount/20,"first fruit on the crate floor");
         var floor=World.SampleGround(0,0);
         Check(Mathf.Abs(giftCrate.position.y-floor.y)<.001f,"crate planted at boot level");
-        var sign=View.WorldToViewportPoint(crateLabel.position);
-        Check(sign.x>.5f&&sign.x<.99f&&sign.y>.05f&&sign.y<.95f,"crate label outside menu camera");
+        // In landscape the panel moves to the right. Check both layouts regardless of the editor window.
+        float savedAspect=View.aspect, savedTop=homePanelTop, savedHeader=homeHeaderBottom;
+        try{
+            foreach(bool wide in new[]{false,true}){
+                View.aspect=wide?16f/9:384f/832;
+                SetHomePanelTop(wide?1f:.65f);SetHomeHeaderBottom(.14f);RenderMenu(0);
+                var sign=View.WorldToViewportPoint(crateLabel.position);
+                Check(sign.z>0&&Mathf.Abs(sign.x-(wide?.22f:.772f))<.08f&&sign.y>1-homePanelTop&&sign.y<1-homeHeaderBottom,
+                    "crate label outside free menu area "+sign);
+            }
+        }finally{
+            View.aspect=savedAspect;SetHomePanelTop(savedTop);SetHomeHeaderBottom(savedHeader);RenderMenu(0);
+        }
         SetGiftCrate("{\"label\":\"10 030 шт.\",\"fill\":10,\"visible\":true}");
         Check(crateFruitMesh.GetIndexCount(0)==allCrateFruit.indexCount,"crate full at gift goal");
         StartRace("{\"mode\":\"normal\",\"seed\":1911}");Check(!giftCrate.gameObject.activeSelf,"crate visible on race course");
@@ -567,6 +603,7 @@ public partial class MountainRace {
             report.Add("training pickup + protected and unprotected NPC collisions");
             VerifyWordRoute();report.Add(VerifyGroundPickups());
             report.Add(VerifyBodyContacts());
+            report.Add(VerifySweptEdges());
             report.Add(VerifyCourseMarkers());
             report.Add(VerifyFisSituations());
             report.Add(VerifySnowmen());
