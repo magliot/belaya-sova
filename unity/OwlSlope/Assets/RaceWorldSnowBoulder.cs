@@ -32,8 +32,8 @@ public partial class RaceWorld {
             o.age+=dt;
             o.pace=Mathf.MoveTowards(o.pace,o.vCruise,8.5f*dt);
             float roll=o.pace*dt;
-            o.distance+=roll;
-            float travel=o.distance-o.originD;
+            o.AdvanceDownhill(roll);
+            float travel=o.travelled;
             // The snowball commits to the player's old tracks and cannot steer after them.
             o.lane=Mathf.Lerp(o.originX,o.to,Smooth(travel/42));
             float escape=Smooth(Mathf.InverseLerp(90,125,travel));
@@ -48,8 +48,8 @@ public partial class RaceWorld {
         // into the opposite bank before the next fracture. Centre remains an exit.
         o.pace=Mathf.MoveTowards(o.pace,o.vCruise,4.5f*dt);
         float step=o.pace*dt;
-        o.distance+=step;
-        float t=Mathf.Clamp01((o.distance-o.originD)/62);
+        o.AdvanceDownhill(step);
+        float t=Mathf.Clamp01(o.travelled/62);
         o.lane=o.side*(Mathf.Lerp(7.7f,-13f,Smooth(t))+.35f*Mathf.Sin(t*6.28f+o.phase)*Mathf.Sin(t*Mathf.PI));
         o.stride=Mathf.Repeat(o.stride+step/o.scale*Mathf.Rad2Deg,360);
         if(t>=1)o.Consume();

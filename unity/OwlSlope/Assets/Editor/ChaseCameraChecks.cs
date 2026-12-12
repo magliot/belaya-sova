@@ -78,12 +78,17 @@ public static class ChaseCameraChecks {
             float riderError=Vector3.Distance(rider.position,Position(1));
             var rotation=new Quaternion(At(7),At(8),At(9),At(10));
             Vector3 oldEye=Position(4);
-            float eyeError=Vector3.Distance(camera.transform.position,oldEye+rotation*(Vector3.back*.70f));
+            var dolly=oldEye+rotation*(Vector3.back*.70f);
+            var expected=dolly+MountainRace.FrameRider(camera,dolly,rotation,Position(1)+Vector3.up*.8f);
+            float eyeError=Vector3.Distance(camera.transform.position,expected);
+            float projected=camera.WorldToViewportPoint(rider.position+Vector3.up*.8f).x;
+            if(projected<.23f||projected>.77f)
+                throw new InvalidOperationException($"Rider outside portrait safe area at {sample}: x={projected:F3}");
             float angle=Quaternion.Angle(camera.transform.rotation,rotation.normalized);
             float fov=Mathf.Abs(camera.fieldOfView-At(11));
             if(sample.Contains("-tube-")){
                 // The bonus now covers more ground in the same time. Compare the lateral input response and camera boom at the rider, independent of downhill travel.
-                Vector3 anchor=camera.transform.position-camera.transform.rotation*(Vector3.back*.70f);
+                Vector3 anchor=camera.transform.position-camera.transform.rotation*(Vector3.back*.70f)-(expected-dolly);
                 float cameraGap=anchor.z-rider.position.z-(oldEye.z-Position(1).z);
                 if(Mathf.Abs(rider.position.x-Position(1).x)>.13f||Mathf.Abs(anchor.x-oldEye.x)>.13f||Mathf.Abs(cameraGap)>.03f||fov>.02f)
                     throw new InvalidOperationException($"Tubing input at {sample}: rider x {rider.position.x:F3}, eye x {anchor.x:F3}, boom delta {cameraGap:F3}, FOV {fov:F2}");

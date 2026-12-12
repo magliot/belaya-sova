@@ -48,13 +48,18 @@ public partial class MountainRace : MonoBehaviour {
     System.Random random;
     readonly List<int> earnedRules=new List<int>(10);
     int bonusPoints, serial;
-    bool airborne,dragging,edgeReturn;
+    bool airborne,dragging,edgeReturn,coasting;
+    float dragOffset,dragReach;
+    double integratedTime,integratedMetres;
     float lane,velocity,slip,travelYaw,dragStart,dragTarget,angle,sensitivity;
     float speed,baseSpeed,boost,magnet,slow,wobble,fall,fallSide,edgeOrigin,previousAltitude;
     float airTime,airMax,lipHeight,flightStart,flightSpan,flightLift,trickProgress,trickLength;
     bool parkFlight,trickLine,prizeLine;
     int flightTricks;
     readonly float[] tapOrigin={float.NaN,float.NaN};
+    readonly float[] tapAt=new float[2];
+    const float TapGrace=.080f;
+    const float TapHoldSeconds=.15f;
     float rampHeight,rampPhase,lastLanding,crashTimer,cleanStart,lastClose;
     float noticeUntil,lastReward;
     float reviewRate, reviewLane,nextHud;
@@ -131,7 +136,8 @@ public partial class MountainRace : MonoBehaviour {
         nextKitSpark=0;if(kitSparks)kitSparks.Clear();
         random=new System.Random(Status.seed);World.Configure(Status.seed,CourseMode,crate);
         sensitivity=.35f+.11f*Mathf.Clamp(settings.sensitivity,1,10);
-        lane=velocity=slip=angle=dragStart=dragTarget=0;edgeReturn=dragging=airborne=false;
+        lane=velocity=slip=angle=dragStart=dragTarget=0;edgeReturn=dragging=airborne=coasting=false;
+        integratedTime=0;integratedMetres=Status.metres;
         speed=baseSpeed=BonusMode?BonusLaunch:12;travelYaw=World.HeadingAt(Status.metres);boost=magnet=slow=wobble=fall=0;
         rampHeight=rampPhase=airTime=flightSpan=crashTimer=cleanStart=reviewRate=reviewLane=noticeUntil=0;
         parkFlight=trickLine=prizeLine=false;trickProgress=-1;touchedFeather=null;lastLanding=-10;lastClose=-10;
@@ -142,23 +148,48 @@ public partial class MountainRace : MonoBehaviour {
         PrepareActors();ScheduleLetter(Status.metres,false);World.Refresh(Status.metres,0);RenderRace(0,true);
         Cue("start");Publish();
     }
-    public void BeginSteer(){if(Status.phase=="play"){dragging=true;dragTarget=dragStart=lane;}}
+    public void BeginSteer(){
+        if(Status.phase!="play")return;
+        dragging=true;dragTarget=dragStart=lane;dragReach=dragOffset=0;
+    }
+    // Preserve the current finger position as neutral when the game moves
+    // the rider (a bank return, a fall, or getting back up after a rescue).
+    void RecenterGrip(){
+        dragTarget=lane;
+        if(dragging)dragOffset=lane-dragStart-dragReach;
+    }
     public void DragSteer(float delta){
         if(!dragging)return;
         if(patrol>=PatrolPhase.Stopped&&patrol!=PatrolPhase.Walking&&Mathf.Abs(delta)>.18f&&delta*lane<0)LeavePatrol();
-        dragTarget=Mathf.Clamp(dragStart+delta*27*sensitivity,-LaneLimit(Status.metres),LaneLimit(Status.metres));
+        // Keep 21b for precision turns. From a shoulder, a long inward stroke
+        // covers the far side without having to reach the phone bezel.
+        float across=delta*dragStart<0?StepBlend((Mathf.Abs(delta)-.25f)/.35f):0;
+        dragReach=delta*27*sensitivity-.5f*dragStart*across*StepBlend((Mathf.Abs(dragStart)-4)/4);
+        if(fall>0||freeRideFalling||edgeReturn){RecenterGrip();return;}
+        float requested=dragStart+dragOffset+dragReach,limit=LaneLimit(Status.metres);
+        dragTarget=Mathf.Clamp(requested,-limit,limit);
+        // Throw away travel outside the piste, so reversing works immediately.
+        dragOffset+=dragTarget-requested;
     }
-    // Record where the contact began in simulation time. A finger held while
-    // steering on the approach cannot become a trick when it crosses the lip.
+    // Both input paths confirm a tap only on a stationary hold or release.
+    // Remember the down time, but never start a trick on pointer-down alone.
     public void BeginTap(float slot){
         int finger=(int)slot;if(finger<0||finger>=tapOrigin.Length)return;
         tapOrigin[finger]=airborne?flightStart:float.NegativeInfinity;
+        tapAt[finger]=airborne?airTime:Status.elapsed;
     }
     public void HoldAirTap(float slot){if(airborne)EndTap(slot);}
     public void EndTap(float slot){
         int finger=(int)slot;if(finger<0||finger>=tapOrigin.Length)return;
         float began=tapOrigin[finger];tapOrigin[finger]=float.NaN;
-        if(began==(airborne?flightStart:float.NegativeInfinity))AirTrick("tap");
+        if(began==float.NegativeInfinity){
+            // A tap spanning the lip must finish airborne. A longer approach
+            // hold cannot qualify, and taps completed on snow remain FIS input.
+            float age=Status.elapsed-tapAt[finger];
+            if(!airborne||(age-airTime<=TapGrace&&age<=TapHoldSeconds+TapGrace))AirTrick("tap");
+        }else if(airborne&&began==flightStart){
+            TryAirTrick(Mathf.Max(tapAt[finger],airTime-TapGrace));
+        }
     }
     public void ReleaseSteer(){dragging=false;}
     public void PauseRide(){if(Status.phase=="play"){Status.phase="pause";ReleaseSteer();flakes.Pause();fireworks.Pause();World.PauseCannons(true);Publish();}else if(Review)ReviewRate(0);}
@@ -273,18 +304,19 @@ public partial class MountainRace : MonoBehaviour {
         dragging=false;Status.phase=completed?"finish":"over";Status.message=description;Cue(fell?"fallEnd":completed?"finish":"exit");Publish();
     }
 #if !UNITY_WEBGL || UNITY_EDITOR
-    Vector2 mouseOrigin;float mouseTime;bool mouseMoved;
+    Vector2 mouseOrigin;float mouseTime;bool mouseMoved,mouseSteering;
     void NativePointer(){
         Vector2 position=Input.mousePosition;
-        if(Input.GetMouseButtonDown(0)){mouseOrigin=position;mouseTime=Time.unscaledTime;mouseMoved=false;BeginTap(0);BeginSteer();}
+        if(Input.GetMouseButtonDown(0)){mouseOrigin=position;mouseTime=Time.unscaledTime;mouseMoved=mouseSteering=false;BeginTap(0);BeginSteer();}
         if(Input.GetMouseButton(0)){
-            mouseMoved|=(position-mouseOrigin).magnitude>=20;
-            DragSteer((position.x-mouseOrigin.x)/Screen.width);
-            if(!mouseMoved&&Time.unscaledTime-mouseTime>=.15f)HoldAirTap(0);
+            mouseSteering|=Mathf.Abs(position.x-mouseOrigin.x)>=5;
+            mouseMoved|=mouseSteering||(position-mouseOrigin).magnitude>=20;
+            if(mouseSteering)DragSteer((position.x-mouseOrigin.x)/Screen.width);
+            if(!mouseMoved&&Time.unscaledTime-mouseTime>=TapHoldSeconds)HoldAirTap(0);
         }
         if(!Input.GetMouseButtonUp(0))return;
         Vector2 delta=position-mouseOrigin;ReleaseSteer();
-        if(!mouseMoved&&delta.magnitude<20&&Time.unscaledTime-mouseTime<.3f)EndTap(0);
+        if(!mouseMoved&&Mathf.Abs(delta.x)<5&&delta.magnitude<20&&Time.unscaledTime-mouseTime<.3f)EndTap(0);
     }
 #endif
 }

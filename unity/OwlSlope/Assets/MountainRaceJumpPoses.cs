@@ -36,29 +36,29 @@ public partial class MountainRace {
             switchFrame=PoseTime;switchStarted=Status.elapsed;
         }
     }
-    float PoseTime{
-        get{
-            if(SnowParkFlight&&airMax>1.1f&&poseTo<1){
-                // Set the skis at takeoff, then turn into the switch landing.
-                // On a high kicker the bear waits in the wind-up rather than
-                // spending the flight backwards. A tap resumes from this pose.
-                const float windup=.16f;
-                float entry=Mathf.Clamp((airTime-poseStart)/TurnSeconds,0,windup);
-                float finish=Mathf.Max(0,poseTo-windup-(airMax-airTime)/TurnSeconds);
-                return Mathf.Min(poseTo,entry+finish);
-            }
-            return Mathf.Lerp(poseFrom,poseTo,(airTime-poseStart)/Mathf.Max(.001f,poseDuration));
+    float PoseTime=>PoseTimeAt(airTime);
+    float PoseTimeAt(float time){
+        if(SnowParkFlight&&airMax>1.1f&&poseTo<1){
+            // Set the skis at takeoff, then turn into the switch landing.
+            // On a high kicker the bear waits in the wind-up rather than
+            // spending the flight backwards. A tap resumes from this pose.
+            const float windup=.16f;
+            float entry=Mathf.Clamp((time-poseStart)/TurnSeconds,0,windup);
+            float finish=Mathf.Max(0,poseTo-windup-(airMax-time)/TurnSeconds);
+            return Mathf.Min(poseTo,entry+finish);
         }
+        return Mathf.Lerp(poseFrom,poseTo,(time-poseStart)/Mathf.Max(.001f,poseDuration));
     }
     string AirPoseName=>airPose==1?"Сальто назад":Hero=="owl"?"Оборот вправо":"Вращение 360°";
-    bool RequestParkPose(){
+    bool RequestParkPose(float at){
         // A tap claims the turn already in progress. Its clock keeps running at
         // the same rate, including the second rotation on the feather jump.
-        bool continuing=flightTricks==0&&airPose>=0&&PoseTime<1;
-        float from=continuing?PoseTime:0,seconds=(1-from)*TurnSeconds;
-        if(airMax-airTime+.003f<seconds)return false;
+        float progress=PoseTimeAt(at);
+        bool continuing=flightTricks==0&&airPose>=0&&progress<1;
+        float from=continuing?progress:0,seconds=(1-from)*TurnSeconds;
+        if(airMax-at+.003f<seconds)return false;
         if(!continuing)ChooseAirPose(TurnSeconds);
-        poseFrom=from;poseTo=1;poseStart=airTime;poseDuration=trickLength=Mathf.Max(.001f,seconds);
+        poseFrom=from;poseTo=1;poseStart=at;poseDuration=trickLength=Mathf.Max(.001f,seconds);
         return true;
     }
     void RequestAirPose(float length){

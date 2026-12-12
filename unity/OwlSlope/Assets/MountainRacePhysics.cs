@@ -7,11 +7,18 @@ public partial class MountainRace {
         return (26+3*RaceWorld.Grade(d))*(d>=RaceWorld.LapLength?1.08f:1);
     }
     float LaneLimit(float d){
-        if(World.AlpineAt(Status.metres))return World.WidthAt(d)*.5f;
-        if(Status.mode=="tubing")return 8.1f+1.6f;
-        float local=Mathf.Repeat(d,RaceWorld.StageLength);
-        float forest=Status.stage==1?StepBlend(local/35)*StepBlend((RaceWorld.StageLength-local)/35):0;
-        return .5f*(21-7.5f*forest)+1.6f;
+        float width=World.WidthAt(d);
+        // The extra shoulder runs into the wider powder bowl and returns
+        // on the next lap. Never remove 1.6 metres of usable snow in one tick.
+        if(World.AlpineAt(d))return Mathf.Lerp(12.1f,12f,(width-21)/3);
+        return .5f*width+1.6f;
+    }
+    // Keep fractions between steps. Adding a few centimetres directly to a
+    // float at 36+ km makes travel and timers depend on the refresh rate.
+    static float Integrate(ref double precise,float current,float delta){
+        if((float)precise!=current)precise=current; // Seek, takeoff, respawn or checkpoint.
+        precise+=delta;
+        return (float)precise;
     }
     float FallSlow(){
         float t=1-fall/FallTime;
@@ -21,7 +28,7 @@ public partial class MountainRace {
     void Step(float dt,float keyboard,bool drawWorld){
         var s=Status;
         previousAltitude=Altitude;
-        s.elapsed+=dt;
+        s.elapsed=Integrate(ref integratedTime,s.elapsed,dt);
         if(freeRideFalling){StepCrevasseFall(dt,drawWorld);return;}
         if(crashTimer>0){
             crashTimer-=dt;speed*=Mathf.Pow(.15f,dt);
@@ -70,10 +77,18 @@ public partial class MountainRace {
         float heading=World.HeadingAt(d);
         bool controlled=dragging||keyboard!=0||patrol==PatrolPhase.Braking;
         float target=keyboard!=0?lane+keyboard*3.5f:dragTarget;
-        if(dragging)dragTarget=Mathf.Clamp(dragTarget+wind*.5f*dt,-LaneLimit(d),LaneLimit(d));
+        float limit=LaneLimit(d);
+        if(dragging)dragTarget=Mathf.Clamp(dragTarget+wind*.5f*dt,-limit,limit);
         float rough=offTrail>0?offTrail*(.35f+.65f*MogulShape(d,lane)):0;
-        if(fall>0){velocity=slip=0;travelYaw=heading;}
+        if(fall>0){velocity=slip=0;travelYaw=heading;coasting=false;}
         else if(controlled){
+            // During a re-grip the lateral glide is part of the rider's
+            // momentum. Brake it with the steering response, not the much
+            // slower bank/wind filter, without a step in lateral velocity.
+            if(coasting){
+                float glide=airborne?slip:slip*StepBlend((Mathf.Abs(slip)-1.8f)/3);
+                velocity+=glide;slip-=glide;coasting=false;
+            }
             float response=(Status.mode=="tubing"?.76f:Hero=="owl"?1.15f:1)*(airborne?.45f:1)*(wobble>0?.5f:1)*(1-.38f*rough);
             if(Fireboard)response*=.85f;
             float cap=21.5f*Mathf.Sqrt(sensitivity);
@@ -86,19 +101,19 @@ public partial class MountainRace {
             slip=airborne?0:Mathf.Lerp(slip,Mathf.Clamp(( -curve*speed*speed-9.81f*bank)*.24f,-1.8f,1.8f),4*dt);
             if(CarveSkis&&!airborne)slip*=Mathf.Exp(-(7+KitTuning*2)*dt);
         }else{
+            coasting=true;
             velocity=Status.mode=="tubing"?velocity*Mathf.Exp(-2.4f*dt):0;
             float delta=Mathf.DeltaAngle(heading*Mathf.Rad2Deg,travelYaw*Mathf.Rad2Deg)*Mathf.Deg2Rad;
             slip=Mathf.Clamp(Mathf.Tan(Mathf.Clamp(delta,-.7f,.7f))*speed,-16,16);
         }
         float rut=rough>0?rough*(2.7f*Mathf.Sin(.39f*d+lane)+1.35f*Mathf.Sin(.73f*d-.67f*lane)):0;
-        lane=Mathf.Clamp(lane+dt*(velocity+slip+wind*.5f+rut),-LaneLimit(d),LaneLimit(d));
+        lane=Mathf.Clamp(lane+dt*(velocity+slip+wind*.5f+rut),-limit,limit);
         angle=Mathf.Lerp(angle,Mathf.Clamp((velocity+slip*.5f)/21.5f,-1,1),dt*10);
-        if(!edgeReturn&&Mathf.Abs(lane)>=LaneLimit(d)-.001f&&fall<=0){
+        if(!edgeReturn&&Mathf.Abs(lane)>=limit-.001f&&fall<=0){
             edgeOrigin=lane;Hit("edge");edgeReturn=fall>0;if(!BonusMode)travelYaw=heading;
         }
-        if(edgeReturn){float t=Mathf.Clamp01((1-fall/FallTime)*1.7f);lane=Mathf.Lerp(edgeOrigin,0,StepBlend(t));dragTarget=lane;if(t>=1)edgeReturn=false;}
-        float next=d+speed*dt;
-        if(airborne&&parkFlight)next=flightStart+speed*(airTime+dt);
+        if(edgeReturn){float t=Mathf.Clamp01((1-fall/FallTime)*1.7f);lane=Mathf.Lerp(edgeOrigin,0,StepBlend(t));RecenterGrip();if(t>=1)edgeReturn=false;}
+        float next=airborne&&parkFlight?flightStart+speed*(airTime+dt):Integrate(ref integratedMetres,d,speed*dt);
         if(CrateRide)next=Mathf.Min(next,World.crate.origin+RaceWorld.LapLength);
         s.metres=next;
         TickAir(dt,d,oldLane);
@@ -147,7 +162,10 @@ public partial class MountainRace {
         return RaceWorld.KickerArc(t,lipHeight,flightLift);
     }
     public void AirTrick(string gesture){
-        if(gesture!="tap"||Status.phase!="play"||freeRideFalling||fall>0||crashTimer>0)return;
+        if(gesture=="tap")TryAirTrick(airTime);
+    }
+    void TryAirTrick(float at){
+        if(Status.phase!="play"||freeRideFalling||fall>0||crashTimer>0)return;
         if(!airborne){
             if(!World.AlpineAt(Status.metres)&&FisCourse){
                 RefreshFisAction();
@@ -159,16 +177,19 @@ public partial class MountainRace {
         float remaining=airMax-airTime;
         if(trickProgress>=0){
             float left=(1-trickProgress)*trickLength;
-            if(SnowParkFlight&&flightTricks==0&&left<=.24f&&remaining>=left+TurnSeconds)parkTapQueued=true;
+            if(SnowParkFlight&&flightTricks==0&&left<=.24f&&airMax+.00001f>=poseStart+poseDuration+TurnSeconds)parkTapQueued=true;
             return;
         }
         if(World.AlpineAt(Status.metres)){
-            if(!freeRideAwaitingTrick||airTime>=freeRideTrickUntil)return;
-            StartCorniceTrick(airTime);
+            if(!freeRideAwaitingTrick||at>=freeRideTrickUntil)return;
+            StartCorniceTrick(Mathf.Min(airTime,freeRideTrickUntil));
             foreach(var fruit in crossedFruit)if(!fruit.consumed)CollectCoin(fruit);
             crossedFruit.Clear();
         }else if(SnowParkFlight){
-            if(!RequestParkPose())return;
+            // A confirmed tap can overlap the end of the previous turn, but
+            // the two turns themselves can never occupy the same interval.
+            if(flightTricks>0)at=Mathf.Max(at,Mathf.Min(airTime,poseStart+poseDuration));
+            if(!RequestParkPose(at))return;
         }else{
             float minimum=Hero=="bear"?.42f:.50f;
             if(remaining<minimum+.025f)return;
@@ -176,8 +197,10 @@ public partial class MountainRace {
             trickLength=Mathf.Clamp(remaining-.10f,minimum,Mathf.Clamp(preferred,minimum,.94f));
             RequestAirPose(trickLength);
         }
-        trickProgress=0;
+        trickProgress=(airTime-poseStart)/trickLength;
         Notice(AirPoseName,"trick");
+        // The visible automatic turn may have finished while the finger lifted.
+        if(trickProgress>=1)AwardTrick(false);
     }
     void TickAir(float dt,float before,float fromLane){
         if(!airborne)return;
@@ -188,15 +211,20 @@ public partial class MountainRace {
             float ahead=.055f;
             bool nearBank=!flightGap.OverOpening(Status.metres+speed*ahead,lane+(lane-fromLane)*ahead/dt);
             if(airTime>=freeRideTrickUntil||nearBank){
-                if(!flightGap.OverOpening(Status.metres,lane)){Status.metres=before;lane=fromLane;}
-                FallIntoFreeRideGap(flightGap);return;
+                bool open=flightGap.OverOpening(Status.metres,lane);
+                if(!open||!WaitingForCorniceTap()){
+                    if(!open){Status.metres=before;lane=fromLane;}
+                    FallIntoFreeRideGap(flightGap);return;
+                }
             }
         }
         if(trickProgress>=0){
-            trickProgress+=dt/trickLength;
+            trickProgress=(airTime-poseStart)/trickLength;
             if(trickProgress>=1){
                 AwardTrick(false);
-                if(parkTapQueued){parkTapQueued=false;AirTrick("tap");}
+                // Hand off at the exact end of the first pose. Rounding up to
+                // this tick can silently lose a queued trick on a short kicker.
+                if(parkTapQueued){parkTapQueued=false;TryAirTrick(Mathf.Min(airTime,poseStart+poseDuration));}
             }
         }
         if(overCornice){
@@ -231,7 +259,7 @@ public partial class MountainRace {
             if(kind=="edge"){
                 float side=Mathf.Sign(lane);
                 lane=side*(LaneLimit(Status.metres)-.85f);
-                velocity=-side*3;slip=-side;dragTarget=lane;
+                velocity=-side*3;slip=-side;RecenterGrip();
                 travelYaw=World.HeadingAt(Status.metres)-side*.16f;
             }
             if(wobble<=0){slow=.45f;wobble=.7f;Notice("Серия сброшена","wobble");}
@@ -240,7 +268,7 @@ public partial class MountainRace {
         challengeClean=cleanStart=Status.metres;
         if(Status.helmets>0){
             Status.helmets--;fall=FallTime;fallSide=random.Next(2)==0?-1:1;airborne=parkFlight=false;
-            trickProgress=-1;flightTricks=0;dragTarget=lane;
+            trickProgress=-1;flightTricks=0;RecenterGrip();
             Notice("Каска спасла! Осталось: "+Status.helmets,"helmet");return;
         }
         crashTimer=1.5f;airborne=false;trickProgress=-1;fallSide=1;

@@ -64,6 +64,76 @@ public partial class MountainRace {
         }
         Menu();
     }
+    string VerifyAirTapTiming(){
+        foreach(string hero in new[]{"bear","owl"}){
+            Menu();ChooseHero(hero);StartRace("{\"mode\":\"normal\",\"seed\":1911}");
+            foreach(int hz in new[]{60,90,120}){
+                // A 4 ms margin for two turns. Rounding the hand-off up to the
+                // next simulation tick used to drop the queued turn at 90 Hz.
+                speed=25;Status.stage=3;Status.metres=12150;lastJump=0;
+                var ramp=new RaceItem{park=true,distance=Status.metres,lift=2,span=speed*(2*TurnSeconds+.004f)};
+                int before=Status.tricks;BeginFlight(ramp);
+                BeginTap(0);EndTap(0);
+                while(airborne&&airTime<.59f)TickAir(1f/hz,Status.metres,lane);
+                BeginTap(1);EndTap(1);
+                Check(parkTapQueued,"valid second tap not queued at "+hz+" Hz");
+                for(int i=0;i<2*hz&&airborne;i++)TickAir(1f/hz,Status.metres,lane);
+                Check(!airborne&&Status.tricks==before+2,"queued turn lost at "+hz+" Hz for "+hero);
+
+                // Press while the first turn is still visible, lift just after
+                // its last frame. A short kicker cannot fit another full turn.
+                ramp.span=speed*1.2f;lastJump=0;BeginFlight(ramp);
+                while(airborne&&airTime<TurnSeconds-.04f)TickAir(1f/hz,Status.metres,lane);
+                BeginTap(0);
+                while(airborne&&airTime<TurnSeconds+.01f)TickAir(1f/hz,Status.metres,lane);
+                Check(Status.tricks==before+2,"unconfirmed touch counted as a turn");
+                EndTap(0);EndTap(0);
+                Check(Status.tricks==before+3,"park tap lost or doubled at "+hz+" Hz for "+hero);
+                while(airborne&&airTime<2)TickAir(1f/hz,Status.metres,lane);
+            }
+            foreach(int hz in new[]{30,60,90,120})VerifyCorniceTap(hero,hz);
+        }
+        return "both heroes, Free Ride lip and deadline taps at 30/60/90/120 Hz, park hand-off and late release";
+    }
+    void VerifyCorniceTap(string hero,int hz){
+        RestartRide();Checkpoint(32080,0);
+        Check(World.TryFreeRideGap(Status.metres,out var gap),"missing tap test gap");
+        float frame=1f/hz,pace=World.FreeRidePace(gap.lipD);
+        Checkpoint(gap.lipD-.038f*pace,gap.lane);speed=pace;
+        BeginTap(0);
+        for(int i=0;i<12&&!airborne;i++)Advance(frame);
+        Check(airborne&&freeRideAwaitingTrick,"touch must not trigger automatic trick "+hero+"/"+hz);
+        EndTap(0);EndTap(0);
+        for(int i=0;i<3*hz&&airborne;i++)Advance(frame);
+        Check(!airborne&&Status.tricks==1&&Status.crevasseCoins==10,"lip tap missed "+hero+"/"+hz);
+
+        // Follow the same centred path to the last legal tick. The second
+        // finger goes down before the deadline. A later finger must not qualify.
+        void ApproachDeadline(){
+            RestartRide();Checkpoint(gap.lipD-.25f*pace,gap.lane);speed=pace;
+            BeginTap(0);
+            for(int i=0;i<hz&&!airborne;i++)Advance(frame);
+            HoldAirTap(0);EndTap(0);
+            Check(airborne&&freeRideAwaitingTrick,"long approach hold earned a trick");
+            float tick=Mathf.Min(frame,1f/60);
+            for(int i=0;i<2*hz&&airTime+2*tick<freeRideTrickUntil&&
+                gap.OverOpening(Status.metres+speed*(2*tick+.055f),lane);i++)Advance(tick);
+            BeginTap(1);
+            for(int i=0;i<5&&airborne&&airTime<freeRideTrickUntil;i++)Advance(tick);
+            Check(airborne&&freeRideAwaitingTrick&&airTime>=freeRideTrickUntil,"missed deadline test "+hero+"/"+hz);
+        }
+        ApproachDeadline();
+        BeginTap(0);EndTap(0);
+        Check(freeRideAwaitingTrick,"an entirely late tap started a turn");
+        EndTap(1);
+        for(int i=0;i<3*hz&&airborne;i++)Advance(frame);
+        Check(!airborne&&Status.tricks==1&&Status.crevasseCoins==10,"deadline tap missed "+hero+"/"+hz);
+        if(hz==60){
+            ApproachDeadline();
+            Advance(.10f); // Swiping cancels the hold and sends no EndTap.
+            Check(freeRideFalling&&Status.tricks==0&&Status.crevasseCoins==0,"swipe saved a missed jump");
+        }
+    }
     void VerifyParkTempo(){
         foreach(string hero in new[]{"owl","bear"})foreach(int lap in new[]{0,1})foreach(int row in new[]{0,1,2})
         foreach(float tapAt in row==2?new[]{.12f,.50f}:new[]{.12f}){
@@ -617,6 +687,7 @@ public partial class MountainRace {
             report.Add(VerifySledSeat("bear"));report.Add(VerifySledSeat("owl"));
             foreach(var vehicle in new[]{"tubing","sled"})foreach(var rider in new[]{"owl","bear"})
                 report.Add(VerifyBonusJump(vehicle,rider));
+            report.Add(VerifyAirTapTiming());
             VerifyParkTempo();
             report.Add(VerifyPrize("bear",2));report.Add(VerifyPrize("owl",2));report.Add(VerifyPrize("bear",1));report.Add(VerifyPrize("owl",0));
             report.Add(VerifyPrize("bear",2,1));report.Add(VerifyPrize("owl",2,1,true));

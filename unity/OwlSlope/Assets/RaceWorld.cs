@@ -11,7 +11,8 @@ public sealed class RaceItem {
     internal int crateSlot=-1,units=1;
     internal float originD,originX,scale=1,side,phase,age,pace,amp,yaw,lean,velocity,offset,windup,cooldown,stride;
     internal float release,from,to,vStart,vCruise,tau,pathSpan,airStart,airSpan,airLift,airBase;
-    internal float landedAt=-10;
+    internal float landedAt=-10,travelled;
+    internal float readyPose,throwPose;
     internal float turnRate,glidePace,sprayDistance=float.NaN;
     internal float mergeGateMetre,mergeGateLane;
     internal int knockedConeSide;
@@ -40,6 +41,12 @@ public sealed class RaceItem {
     internal Vector3 snowAnchor;
     internal float anchorHeading;
     internal ParticleSystem spray;
+    // At 144 km one float step is 1.56 cm. Adding each physics tick to the
+    // absolute metre snaps slow traffic to the device's frame rate.
+    internal void AdvanceDownhill(float step){
+        travelled+=step;
+        distance=originD+travelled;
+    }
     public void Consume(){consumed=true;if(obj)obj.SetActive(false);}
 }
 
@@ -167,7 +174,7 @@ public partial class RaceWorld : MonoBehaviour {
                 o.spray.Play(false);
             }
         }
-        bool onRunners=o.kind=="tube"||o.kind=="npc"||o.kind=="cat"||o.kind=="snowmobile";
+        bool onRunners=o.kind=="tube"||o.kind=="npc"||o.kind=="cat"||o.kind=="snowmobile"||o.kind=="dog";
         // Pickups bob and spin in place. Resample on a mesh change or when the
         // magnet pulls the fruit, including during frames with multiple physics ticks.
         bool fixedAnchor=!onRunners&&o.kind!="snowBoulder"&&o.distance==o.originD&&o.lane==o.originX;
@@ -218,8 +225,8 @@ public partial class RaceWorld : MonoBehaviour {
                 else if(o.kind=="yeti"&&k==(o.lane<0?"Wave0":"Wave1"))v=.85f+.14f*Mathf.Sin(o.age*8);
                 else if(o.kind=="snowman"){
                     bool hand=k.EndsWith(o.lane<0?"0":"1",StringComparison.Ordinal);
-                    if(hand&&k.StartsWith("Ready",StringComparison.Ordinal))v=o.windup>0?1:0;
-                    if(hand&&k.StartsWith("Throw",StringComparison.Ordinal))v=Mathf.Clamp01((o.cooldown-.73f)/.32f);
+                    if(hand&&k.StartsWith("Ready",StringComparison.Ordinal))v=o.readyPose;
+                    if(hand&&k.StartsWith("Throw",StringComparison.Ordinal))v=o.throwPose;
                 }
                 o.skin.SetBlendShapeWeight(i,Mathf.Clamp(v,-1,1)*100);
             }

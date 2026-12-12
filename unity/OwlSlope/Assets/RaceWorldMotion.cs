@@ -45,7 +45,8 @@ public partial class RaceWorld {
         float wave=.5f+.5f*Mathf.Sin(2*cycle-.8f);
         // Extension between edges, compression on a bump, a tuck at the apex and a deep landing.
         float flight=o.airSpan>0?Mathf.Sin(Mathf.PI*Mathf.Clamp01((o.distance-o.airStart)/o.airSpan)):0;
-        float landing=Mathf.Clamp01(1-(o.age-o.landedAt)/.56f);
+        float sinceTouchdown=o.age-o.landedAt;
+        float landing=Smooth(sinceTouchdown/.10f)*(1-Smooth((sinceTouchdown-.10f)/.46f));
         float compression=Mathf.Clamp01(.08f+.23f*wave+.48f*Mathf.Abs(pressure)+
             .18f*Mathf.Clamp01(o.offset)+.42f*flight+.67f*landing);
         float reach=Mathf.Clamp(.77f*transfer+.62f*pressure,-1,1)*(1-.42f*flight);
@@ -62,8 +63,8 @@ public partial class RaceWorld {
             case "yeti":o.age+=dt;return;
             case "tube":MoveTube(o,player,dt);return;
             case "cat":{
-                o.distance+=o.pace*dt;
-                float t=(o.distance-o.originD)/8,side=o.originX<0?1:-1;
+                o.AdvanceDownhill(o.pace*dt);
+                float t=o.travelled/8,side=o.originX<0?1:-1;
                 o.lane=o.originX+side*.85f*(1-Mathf.Cos(t));
                 // The large uphill cab is already reversed in its mesh. The compact cab faces downhill.
                 o.yaw=Mathf.Atan(side*.85f/8*Mathf.Sin(t))*Mathf.Rad2Deg+(o.small&&o.pace<0?180:0);
@@ -84,10 +85,18 @@ public partial class RaceWorld {
                 o.offset=(o.leap?1.2f*Mathf.Sin(Mathf.PI*Mathf.Clamp01((t-.41f)/.24f)):0)+.14f*Mathf.Abs(o.stride);o.lean=3*o.stride;return;}
             case "dog":{
                 o.age+=dt;float t=o.age,side=o.originX<0?1:-1,ph=Roll(seed,Mathf.RoundToInt(o.originD*20),86)*6.28f;
-                float x=o.originX+side*(48+40*Mathf.Sin(t*1.6f+ph)+25*Mathf.Sin(t*.67f+ph))*(1-Mathf.Exp(-t*1.5f))*.05f;
-                float d=o.originD+1.7f*(Mathf.Sin(t*1.2f+ph)-Mathf.Sin(ph))+.95f*t;
-                if(dt>0)o.yaw=Mathf.Atan2(x-o.lane,d-o.distance)*Mathf.Rad2Deg;
-                o.distance=d;o.lane=x;o.offset=.055f*Mathf.Abs(Mathf.Sin(t*14));return;}
+                float a=t*1.6f+ph,b=t*.67f+ph,c=t*1.2f+ph;
+                float across=48+40*Mathf.Sin(a)+25*Mathf.Sin(b),decay=Mathf.Exp(-t*1.5f);
+                o.lane=o.originX+side*.05f*across*(1-decay);
+                o.distance=o.originD+(1.7f*(Mathf.Sin(c)-Mathf.Sin(ph))+.95f*t);
+                // Face the tangent, even when the absolute metre rounds to the
+                // same value for several ticks. Pivot on the paws at reversals.
+                float vx=side*.05f*((64*Mathf.Cos(a)+16.75f*Mathf.Cos(b))*(1-decay)+1.5f*decay*across);
+                float vz=.95f+2.04f*Mathf.Cos(c);
+                float heading=Mathf.Atan2(vx,vz)*Mathf.Rad2Deg;
+                if(!o.positioned)o.yaw=heading;
+                else if(vx*vx+vz*vz>.01f)o.yaw=Mathf.MoveTowardsAngle(o.yaw,heading,dt*320);
+                o.offset=.055f*Mathf.Abs(Mathf.Sin(t*14));return;}
             case "ball":MoveSnowball(o,dt);return;
             case "snowman":ThrowSnowball(o,player,dt);return;
             case "airRing":o.lean=Mathf.Sin(elapsed*.65f+o.originD)*3;return;
@@ -123,7 +132,7 @@ public partial class RaceWorld {
         o.lean=entering?load:Mathf.Lerp(o.lean,load,1-Mathf.Exp(-4*dt));o.scale=.84f;
     }
     void MoveRider(RaceItem o,float player,float elapsed,float dt){
-        if(o.walker){o.distance+=o.pace*dt;o.lean=1.5f*Mathf.Sin(elapsed*2);return;}
+        if(o.walker){o.AdvanceDownhill(o.pace*dt);o.lean=1.5f*Mathf.Sin(elapsed*2);return;}
         if(o.pace<=0||o.stand||o.sit){
             float f=elapsed*.75f+o.phase;o.yaw=18*Mathf.Sin(f)+(o.instr&&o.stand?145:0);o.lean=2.5f*Mathf.Sin(f*1.9f);
             o.offset=o.kid&&o.stand?.16f*Mathf.Pow(Mathf.Max(0,Mathf.Sin(f*3)),10):0;return;
@@ -184,7 +193,7 @@ public partial class RaceWorld {
         o.glidePace=Mathf.MoveTowards(o.glidePace,desiredPace,dt*(o.kid?.60f:1.05f));
         o.velocity=Mathf.Clamp(o.velocity+a*dt,-o.glidePace*.92f,o.glidePace*.92f);
         o.lane=Mathf.Clamp(o.lane+o.velocity*dt,-shoulder,shoulder);
-        o.distance+=o.glidePace*dt;
+        o.AdvanceDownhill(o.glidePace*dt);
         o.yaw=Mathf.Atan2(o.velocity,o.glidePace)*Mathf.Rad2Deg;
         o.lean=Mathf.Lerp(o.lean,Mathf.Clamp(-a*(o.sb?6.6f:5.2f),-18,18),1-Mathf.Exp(-5*dt));o.offset=0;
         if(o.airSpan>0){float t=(o.distance-o.airStart)/o.airSpan;

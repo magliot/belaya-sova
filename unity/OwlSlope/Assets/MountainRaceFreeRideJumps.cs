@@ -9,6 +9,19 @@ public partial class MountainRace {
 
     void ResetFreeRideInput(){
         freeRideAwaitingTrick=freeRideFalling=crossedGapMiddle=false;crossedFruit.Clear();
+        for(int i=0;i<tapOrigin.Length;i++)tapOrigin[i]=float.NaN;
+    }
+
+    bool WaitingForCorniceTap(){
+        // Freeze the original deadline, including an earlier curved bank. Only
+        // a contact already down at that instant can still be confirmed. A swipe
+        // never confirms and must not delay the fall beyond the last open ice.
+        freeRideTrickUntil=Mathf.Min(freeRideTrickUntil,airTime);
+        if(airTime-freeRideTrickUntil>=TapGrace)return false;
+        for(int i=0;i<tapOrigin.Length;i++){
+            if(tapOrigin[i]==flightStart&&tapAt[i]<freeRideTrickUntil&&airTime-tapAt[i]<=TapHoldSeconds+TapGrace)return true;
+        }
+        return false;
     }
 
     float FreeRideClearance(float d,float x){
@@ -40,7 +53,9 @@ public partial class MountainRace {
         if(!Review)Notice("Тап в воздухе — трюк","jump");
     }
     void StartCorniceTrick(float startTime){
-        freeRideAwaitingTrick=false;freeRideTrickAt=startTime;
+        // The airborne pose retains its clock, but the vertical blend starts
+        // from the rider's current height even on a last-instant confirmation.
+        freeRideAwaitingTrick=false;freeRideTrickAt=Review?startTime:airTime;
         ChooseAirPose(TurnSeconds);
         poseStart=startTime;trickLength=TurnSeconds;
     }
@@ -82,7 +97,7 @@ public partial class MountainRace {
         float middleLane=(banks.x+banks.y)*.5f;
         lane=Mathf.Clamp(Mathf.Lerp(freeRideEntryLane,middleLane,into),banks.x,banks.y);
         rampHeight=Mathf.Max(-5f,freeRideEntryHeight-11.5f*age*age);
-        speed=0;dragTarget=lane;
+        speed=0;RecenterGrip();
         if(crashTimer>0){
             crashTimer-=dt;
             if(crashTimer<=0){freeRideFalling=false;Status.rankedResult=settings.mode=="normal"&&Status.mode=="normal";Finish(false,"Срыв в расщелину",fell:true);}
@@ -90,7 +105,7 @@ public partial class MountainRace {
             fall=Mathf.Max(0,fall-dt);
             if(age>=1.35f){
                 Status.metres=fallingGap.endD+3;
-                lane=dragTarget=Mathf.Clamp(freeRideEntryLane,-6,6);
+                lane=Mathf.Clamp(freeRideEntryLane,-6,6);RecenterGrip();
                 travelYaw=World.HeadingAt(Status.metres);speed=12;
                 rampHeight=0;fall=0;freeRideFalling=false;lastLanding=Status.elapsed;
             }

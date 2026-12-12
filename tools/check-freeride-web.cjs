@@ -7,6 +7,7 @@ const url = new URL(process.argv[2] || 'http://127.0.0.1:8798/unity/?seed=1911')
 const evidence = process.env.FREERIDE_EVIDENCE_DIR || path.resolve(__dirname, '../course-checks/freeride-final');
 const seed = Number(url.searchParams.get('seed') || 1911);
 const fromTelegramLink = url.searchParams.get('startapp') === 'freeride_1911';
+const oneFinger = process.argv.includes('--one-finger');
 if (!fromTelegramLink) url.searchParams.set('seed', seed);
 
 async function main() {
@@ -82,6 +83,17 @@ async function main() {
       assert.equal(await page.evaluate(()=>mountainRelease.channel),'test');
     }
     async function touchTapWhileSteering(steer){
+      if(oneFinger){
+        // Release, tap and re-grip with the same thumb. A small natural
+        // wobble during the tap must not move the steering target.
+        const send=(type,touchPoints)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints});
+        await send('touchEnd',[]);
+        await send('touchStart',[steer]);
+        await send('touchMove',[{...steer,x:steer.x+2,y:steer.y+3}]);
+        await send('touchEnd',[]);
+        await send('touchStart',[steer]);
+        return;
+      }
       const tap={x:292,y:530,id:2};
       await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[steer,tap]});
       await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[tap]});
@@ -139,11 +151,7 @@ async function main() {
         await page.waitForFunction(()=>probe.air&&!probe.freeRideTrickReady,null,{timeout:2500});
         await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[steer]});
-      }else{
-        const tap={x:290,y:535,id:2};
-        await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[steer,tap]});
-        await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[tap]});
-      }
+      }else await touchTapWhileSteering(steer);
       await page.waitForFunction(()=>probe.air&&!probe.freeRideTrickReady&&probe.metres>=32092,null,{timeout:3000});
       await shot(hero+'-jump');
       await at(32124);
@@ -151,7 +159,7 @@ async function main() {
       assert.equal(stats.crevasseCoins,10);assert.equal(stats.helmets,1);assert.equal(stats.tricks,1);assert.equal(stats.courseMode,'normal');
       const moves=await page.evaluate(()=>turnNames);
       if(hero==='owl')assert.deepEqual(moves,['Сальто назад']);
-      samples.push({hero,input:hero==='bear'?'airborne press':'second finger tap',tapMetres,metres:stats.metres,coins:stats.coins,tricks:stats.tricks,helmets:stats.helmets,moves});
+      samples.push({hero,input:hero==='bear'?'airborne press':oneFinger?'release, tap, regrip':'second finger tap',tapMetres,metres:stats.metres,coins:stats.coins,tricks:stats.tricks,helmets:stats.helmets,moves});
       if(hero==='owl'){
         await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...steer,x:x+52}]});
         await page.waitForFunction(lane=>probe.riderLane>lane+1,stats.riderLane,{timeout:3000});
@@ -200,7 +208,7 @@ async function main() {
       assert.equal(s.tricks,2);assert.equal(s.rings,1);assert(s.feather);
       const moves=await page.evaluate(()=>turnNames);
       if(hero==='owl')assert.deepEqual(moves,['Сальто назад','Оборот вправо']);
-      samples.push({hero,park:s.metres,tricks:s.tricks,feather:s.feather,moves});
+      samples.push({hero,park:s.metres,fingers:oneFinger?1:2,tricks:s.tricks,feather:s.feather,moves});
       await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await leavePractice();
     }
     await quickLink('boulder_1911',32119);

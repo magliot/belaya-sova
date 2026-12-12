@@ -378,8 +378,25 @@ public partial class MountainRace {
         }
         // Dolly along the existing sightline so steering, pitch and the boost FOV keep their 21b response.
         Quaternion viewRotation=Quaternion.LookRotation(aim-eye,Vector3.up);
-        View.transform.SetPositionAndRotation(eye+viewRotation*(Vector3.back*.70f),viewRotation);
+        eye+=viewRotation*(Vector3.back*.70f);
+        if(patrol!=PatrolPhase.Looking){
+            // Use the contact line, not the animated pivot of a somersault.
+            Vector3 rider=ground+Vector3.up*(alt+.8f);
+            eye+=FrameRider(View,eye,viewRotation,rider);
+        }
+        View.transform.SetPositionAndRotation(eye,viewRotation);
         UpdateWeather();UpdateTracks();
+    }
+    // Preserve the chase angle, distance and initial movement on screen.
+    // Slide sideways only as the rider leaves the middle of a narrow view.
+    // The saturation curve has a continuous first derivative at both edges.
+    public static Vector3 FrameRider(Camera camera,Vector3 eye,Quaternion rotation,Vector3 rider){
+        Vector3 p=Quaternion.Inverse(rotation)*(rider-eye);
+        float half=p.z*camera.aspect*Mathf.Tan(camera.fieldOfView*Mathf.Deg2Rad*.5f);
+        float over=Mathf.Abs(p.x)-.24f*half;
+        if(half<=0||over<=0)return Vector3.zero;
+        float offset=over*over/(over+.30f*half);
+        return (rotation*Vector3.right)*(Mathf.Sign(p.x)*offset);
     }
     // The original tube faces -Z; flip its asymmetric webbing positions with the rubber.
     static Vector3 TubeGrip(float s)=>new Vector3(s*.58f,.65f,s>0?-.08f:-.17f)*.84f;

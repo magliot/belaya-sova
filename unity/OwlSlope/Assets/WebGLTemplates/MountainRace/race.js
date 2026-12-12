@@ -191,7 +191,7 @@
       crate.progress(run.crate,s.scoreDistance,s.phase==='finish');
       if(s.phase==='finish'||s.phase==='over'||s.phase==='pause')crate.flush().catch(()=>{});
     }
-    if(prev?.phase==='play'&&s.phase!=='play')finger=tapFinger=null;
+    if(prev?.phase==='play'&&s.phase!=='play')cancelRiderInput();
     if(pendingStart&&s.mode===pendingStart.mode&&s.seed===pendingStart.seed&&s.phase===(s.mode==='review'?'review':'play')){
       const {useHelmet,timeout}=pendingStart;pendingStart=null;clearTimeout(timeout);$('loading').hidden=true;
       if(MountainSaves.isBonus(s.mode)){
@@ -300,10 +300,10 @@
   }
   function leave(){
     bankInterruptedRide();
-    finger=null;requestPause=false;run=null;panel='';command('ReleaseSteer');command('Menu');
+    cancelRiderInput();requestPause=false;run=null;panel='';command('Menu');
   }
   function pause(){
-    if(finger){finger=null;command('ReleaseSteer');}
+    cancelRiderInput();
     if(snapshot?.phase==='play')command('PauseRide');
     else if(snapshot?.phase==='review'){$('reviewRate').value='0';command('ReviewRate',0);}
   }
@@ -357,7 +357,22 @@
     if(snapshot?.phase==='play'){pause();return;}
     if(snapshot?.phase&&snapshot.phase!=='menu')leave();
   }
-  const outsideTap=(e,f)=>Math.hypot(e.clientX-f.x,e.clientY-f.y)>=20;
+  function cancelRiderInput(){
+    const steer=finger,tap=tapFinger;
+    finger=tapFinger=null;
+    for(const contact of [steer,tap]){
+      if(!contact)continue;
+      clearTimeout(contact.holdTimer);
+      if(canvas.hasPointerCapture(contact.id))canvas.releasePointerCapture(contact.id);
+    }
+    if(steer)command('ReleaseSteer');
+  }
+  function trackMovement(contact,event){
+    const dx=event.clientX-contact.x,dy=event.clientY-contact.y;
+    // The second finger is reserved for taps. Only the first can start a turn.
+    if(contact.slot===0&&Math.abs(dx)>=5)contact.steering=true;
+    if(contact.steering||Math.hypot(dx,dy)>=20)contact.moved=true;
+  }
   const releaseFinger=e=>{
     if(menuFinger?.id===e.pointerId){
       if(menuFinger.moved)command('EndMenuSpin');
@@ -368,7 +383,10 @@
     if(f?.id!==e.pointerId)return;
     if(second)tapFinger=null;else finger=null;
     clearTimeout(f.holdTimer);
-    if(e.type==='pointerup'&&snapshot?.phase==='play'&&!f.moved&&!outsideTap(e,f)&&performance.now()-f.at<300)command('EndTap',f.slot);
+    if(e.type==='pointerup'&&snapshot?.phase==='play'){
+      trackMovement(f,e);
+      if(!f.moved&&performance.now()-f.at<300)command('EndTap',f.slot);
+    }
     if(!second)command('ReleaseSteer');
   };
   const canTurnModel=()=>ready&&snapshot?.phase==='menu'&&(!panel||panel==='shop'&&shopItem!=='supplies');
@@ -377,9 +395,10 @@
       menuFinger={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};canvas.setPointerCapture(e.pointerId);return;
     }
     if(snapshot?.phase!=='play'||e.button!==0)return;
+    if(finger?.id===e.pointerId||tapFinger?.id===e.pointerId)releaseFinger(e);
     if(finger&&(e.pointerType!=='touch'||tapFinger))return;
     const slot=finger?1:0;
-    const contact={id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now(),slot,moved:false};
+    const contact={id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now(),slot,moved:false,steering:false};
     canvas.setPointerCapture(e.pointerId);
     command('BeginTap',slot);
     contact.holdTimer=setTimeout(()=>{
@@ -399,8 +418,12 @@
     }
     const f=tapFinger?.id===e.pointerId?tapFinger:finger;
     if(f?.id!==e.pointerId)return;
-    if(outsideTap(e,f))f.moved=true;
-    if(f===tapFinger)return;
+    trackMovement(f,e);
+    // A fast correction can go out and back between two rendered frames.
+    if(!f.moved&&e.getCoalescedEvents){
+      for(const sample of e.getCoalescedEvents())trackMovement(f,sample);
+    }
+    if(!f.steering||!canvas.clientWidth)return;
     command('DragSteer',(e.clientX-f.x)/canvas.clientWidth);
   });
   for(const e of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(e,releaseFinger);
@@ -659,7 +682,7 @@
   }
   function returnToInspection(restart=false){
     const from=run.practice;delete run.practice;
-    const d=profile.data;requestPause=false;finger=null;
+    const d=profile.data;requestPause=false;cancelRiderInput();
     command('StartRace',JSON.stringify({mode:'review',reviewRide:from.course,seed:run.seed,sensitivity:d.sens,boost:d.boost,mag:d.mag,collectedLetters:d.coll.length,...MountainEquipment.config(d,snapshot.hero)}));
     $('reviewEffect').value='normal';$('reviewRate').value='0';
     command('ReviewLane',from.lane);command('Seek',from.metres);

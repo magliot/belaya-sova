@@ -56,6 +56,54 @@ public static class RaceWorldChecks {
         }finally{if(skin)UnityEngine.Object.Destroy(mesh);}
         return low;
     }
+    static void CheckTrafficMotion(RaceWorld world){
+        const float later=4*RaceWorld.LapLength;
+        // A two-second sample on lap five exposes frame-rate-dependent rounding
+        // of absolute metres. Include the school group and the merging skier.
+        float Travel(float at,string variant,int hz){
+            world.Configure(1911,"normal");world.Refresh(at,0);
+            var item=world.Items.First(o=>o.variant==variant&&!o.stand);
+            float start=item.distance;
+            for(int i=1;i<=2*hz;i++)world.Refresh(at,i/(float)hz,0,i==2*hz);
+            Require(Vector3.Distance(item.Visual.transform.position,world.SnowSurface(item.distance,item.lane))<.01f,
+                variant+" lost snow contact at "+hz+" Hz");
+            return Mathf.Abs(item.distance-start);
+        }
+        foreach(int hz in new[]{30,60,120})
+            Require(Mathf.Abs(Travel(later+420,"cat12A",hz)-6)<.02f,"groomer drift at "+hz+" Hz");
+        foreach(var actor in new[]{(metre:40,key:"kid"),(metre:300,key:"skier"),(metre:360,key:"snowboarder")}){
+            float slow=Travel(later+actor.metre,actor.key,30),fast=Travel(later+actor.metre,actor.key,120);
+            Require(slow>2&&Mathf.Abs(slow-fast)<.1f,actor.key+" drift between 30 and 120 Hz: "+slow+" vs "+fast);
+        }
+
+        const float town=later+7*RaceWorld.StageLength;
+        world.Configure(1911,"normal");world.Refresh(town,0);
+        var dog=world.Items.First(o=>o.kind=="dog");
+        float Heading()=>(Quaternion.Inverse(world.SnowFrame(dog.distance,dog.lane))*dog.Visual.transform.rotation).eulerAngles.y;
+        float previous=Heading(),maxTurn=0;
+        for(int i=1;i<=360;i++){
+            world.Refresh(town,i/120f);
+            float angle=Heading();maxTurn=Mathf.Max(maxTurn,Mathf.Abs(Mathf.DeltaAngle(previous,angle)));previous=angle;
+        }
+        Require(maxTurn>.1f&&maxTurn<2.8f,"dog heading stuck or snapped by "+maxTurn+" degrees");
+
+        world.SetThrowTarget(0,14,0,0);world.Configure(1911,"sled");
+        var sender=world.Items.First(o=>o.kind=="snowman"&&o.distance>2&&o.distance<23);
+        var skin=(SkinnedMeshRenderer)sender.Visual;
+        string arm=sender.lane<0?"0":"1";
+        int ready=skin.sharedMesh.GetBlendShapeIndex("Ready"+arm),release=skin.sharedMesh.GetBlendShapeIndex("Throw"+arm);
+        Require(ready>=0&&release>=0,"missing snowman throw shapes");
+        float peakReady=0,peakThrow=0,maxChange=0;
+        Vector2 pose=Vector2.zero;
+        for(int i=1;i<=48;i++){
+            world.Refresh(0,i/60f);
+            var next=new Vector2(skin.GetBlendShapeWeight(ready),skin.GetBlendShapeWeight(release));
+            maxChange=Mathf.Max(maxChange,Mathf.Abs(next.x-pose.x),Mathf.Abs(next.y-pose.y));
+            peakReady=Mathf.Max(peakReady,next.x);peakThrow=Mathf.Max(peakThrow,next.y);pose=next;
+        }
+        Require(peakReady>95&&peakThrow>95&&maxChange<26&&pose.magnitude<1,"throw windup snapped or never completed");
+        Debug.Log("TRAFFIC STEP PASS: lap five at 30/60/120 Hz, dog turn "+maxTurn+" deg/tick, throw "+maxChange+"%/tick");
+    }
     static void CheckStreamingSnow(RaceWorld world){
         Mesh Surface(){
             var run=world.transform.Find("Groomed run");
@@ -246,6 +294,7 @@ public static class RaceWorldChecks {
             world.Refresh(1690,70);Require(world.Items.Any(o=>o.kind=="gift"),"tubing gift finish");
             world.Configure(1911,"sled");
             Require(world.Items.Any(o=>o.kind=="snowman")&&world.Items.Any(o=>o.kind=="gift"),"snowmobile targets and gifts");
+            CheckTrafficMotion(world);
             CheckStreamingSnow(world);
             CheckSnowContact(race);
             RiderCourseChecks.Verify(race);

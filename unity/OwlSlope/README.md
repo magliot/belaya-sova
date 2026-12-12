@@ -28,6 +28,8 @@ node tools/serve.cjs docs 8784
 
 ```powershell
 node tools/check-unity-entry.cjs
+node tools/check-race-input.cjs
+node tools/check-freeride-web.cjs "http://127.0.0.1:8784/?startapp=freeride_1911" --one-finger
 node tools/check-winter-course-web.cjs http://127.0.0.1:8784/
 node tools/check-unity-platform.cjs
 node tools/check-unity-platform-catalog.cjs

@@ -106,7 +106,7 @@ public partial class RaceWorld {
                 for(int j=0;j<4;j++){
                     var xy=new Vector2(j==1||j==2?1:0,j>=2?1:0);
                     var foot=p+w*((xy.x-.5f)*.6f+(i%2==0?-.3f:.3f))+h*((xy.y-.5f)*.9f);
-                    int n=4*i+j;points[n]=SampleGround(foot.y,foot.x)+Vector3.up*.08f;uv[n]=xy;
+                    int n=4*i+j;points[n]=SnowSurface(foot.y,foot.x)+Vector3.up*.08f;uv[n]=xy;
                     tint[n]=new Color32(131,159,184,airborne?(byte)0:(byte)232);
                 }
             }

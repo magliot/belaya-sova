@@ -17,11 +17,18 @@ public partial class RaceWorld {
                 if(o.windup==0&&ahead>0){
                     LaunchSnowball(o,player);o.threwSnowball=true;o.cooldown=1.05f;
                 }
-            }else if(ahead>2&&ahead<Mathf.Clamp(targetSpeed*1.4f+4,19,46))o.windup=SnowballWindup;
+            }else if(ahead>2&&ahead<Mathf.Clamp(targetSpeed*1.4f+4,19,46)){
+                o.windup=SnowballWindup;
+                o.side=o.lane<targetLane?1:-1;
+            }
         }
-        // The variants with rigid arms also tip back, then follow through.
-        o.lean=(o.lane<targetLane?1:-1)*(o.windup>0?-8*Mathf.Sin(o.windup/SnowballWindup*Mathf.PI):
-            7*Mathf.Clamp01((o.cooldown-.78f)/.27f));
+        // Blend the throw into the last third of the windup. Keep the lean
+        // on the same side if the player crosses the throwing arm mid-swing.
+        float phase=1-o.windup/SnowballWindup;
+        float forward=Smooth((phase-.68f)/.32f);
+        o.readyPose=o.windup>0?Smooth(phase/.68f)*(1-forward):0;
+        o.throwPose=o.windup>0?forward:Smooth((o.cooldown-.73f)/.32f);
+        o.lean=o.side*(-8*o.readyPose+7*o.throwPose);
     }
     void LaunchSnowball(RaceItem sender,float player){
         int id=Mathf.RoundToInt(sender.originD*20)+Mathf.RoundToInt(sender.originX*100);

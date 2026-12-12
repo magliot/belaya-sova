@@ -127,7 +127,7 @@ public partial class MountainRace {
     void LeavePatrol(){
         ShowFisWalker(false);patrol=PatrolPhase.Riding;patient=null;
         brakeUntil=0;rejoinUntil=Status.elapsed+3;travelYaw=World.HeadingAt(Status.metres);
-        dragTarget=lane;speed=Mathf.Max(2,speed);
+        RecenterGrip();speed=Mathf.Max(2,speed);
     }
     readonly List<Transform> walkingJoints=new List<Transform>();
     readonly List<Quaternion> walkingRest=new List<Quaternion>();
@@ -199,7 +199,7 @@ public partial class MountainRace {
             else if(dragging)lane=Mathf.MoveTowards(lane,dragTarget,2.1f*dt);
             lane=Mathf.Clamp(lane,-LaneLimit(before)+.1f,LaneLimit(before)-.1f);
             keptToEdge&=Mathf.Abs(lane-Shoulder(patient))<1.7f;
-            Status.metres+=speed*dt;
+            Status.metres=Integrate(ref integratedMetres,Status.metres,speed*dt);
         }
         World.SetThrowTarget(lane,speed,0,0);World.Refresh(Status.metres,Status.elapsed,lane,drawWorld);
         CheckItems(before,oldLane);TickTimers(dt);
