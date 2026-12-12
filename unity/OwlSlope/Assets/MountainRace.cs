@@ -17,7 +17,7 @@ public partial class MountainRace : MonoBehaviour {
     }
     [Serializable] public class State {
         public string phase="menu",hero="bear",mode="normal",courseMode="normal",message="",cue="",nextLetter="";
-        public int seed,score,coins,helmets,stage,gates,tricks,rings,combo,maxCombo,polite,gifts,snowmen,
+        public int seed,score,coins,helmets,stage,gates,maxGateStreak,tricks,rings,combo,maxCombo,polite,gifts,snowmen,
             feathers,encounters,letters,lettersTotal,speed,multiplier=1,eventId,grinds,horns,aidKits;
         public float metres,elapsed,engineNear,enginePan,boulderNear,blizzard,edge,boostSeconds,magnetSeconds;
         public int crateLap,crateFruit;
@@ -60,9 +60,12 @@ public partial class MountainRace : MonoBehaviour {
     float reviewRate, reviewLane,nextHud;
     string reviewEffect="normal";
     int rewardChain,challenge,challengeNeed,challengeBaseline,consecutiveGates,bestStage;
+    // The mission spans stages, unlike consecutiveGates in the per-stage challenge.
+    int gateStreak;
     bool challengeDone;
     float challengeClean;
     bool CrateRide=>Status.mode=="crate";
+    float RideDistance=>Status.metres-(World?.crate?.origin??0);
     string CourseMode=>Review?settings.reviewRide:CrateRide?"normal":Status.mode;
     bool BonusMode=>CourseMode=="sled"||CourseMode=="tubing";
     const float BonusSeconds=75, BonusBoost=1.22f;
@@ -133,7 +136,7 @@ public partial class MountainRace : MonoBehaviour {
         rampHeight=rampPhase=airTime=flightSpan=crashTimer=cleanStart=reviewRate=reviewLane=noticeUntil=0;
         parkFlight=trickLine=prizeLine=false;trickProgress=-1;touchedFeather=null;lastLanding=-10;lastClose=-10;
         ResetFreeRideInput();ResetJumpPoses();
-        earnedRules.Clear();bonusPoints=flightTricks=rewardChain=consecutiveGates=0;lastReward=-100;
+        earnedRules.Clear();bonusPoints=flightTricks=rewardChain=consecutiveGates=gateStreak=0;lastReward=-100;
         ResetFis();
         bestStage=0;nextHud=0;reviewEffect="normal";SelectChallenge(0);
         PrepareActors();ScheduleLetter(Status.metres,false);World.Refresh(Status.metres,0);RenderRace(0,true);
@@ -162,7 +165,7 @@ public partial class MountainRace : MonoBehaviour {
     public void ResumeRide(){if(Status.phase=="pause"){Status.phase="play";flakes.Play();fireworks.Play();World.PauseCannons(false);Publish();}}
     public void EndRide(){
         if(Status.phase!="play"&&Status.phase!="pause")return;
-        if(Status.metres<30){Menu();return;}
+        if(RideDistance<30){Menu();return;}
         Finish(false,"Заезд завершён");
     }
     public void Seek(float metres){
@@ -237,7 +240,7 @@ public partial class MountainRace : MonoBehaviour {
     }
     void Publish(){
         RefreshFisAction();
-        Status.scoreDistance=Mathf.FloorToInt(Status.metres-(World?.crate?.origin??0));
+        Status.scoreDistance=Mathf.FloorToInt(RideDistance);
         Status.scoreFruit=3*Status.coins;
         Status.scoreGates=8*Status.gates;
         Status.scoreRings=14*Status.rings;

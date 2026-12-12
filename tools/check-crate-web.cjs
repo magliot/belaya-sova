@@ -36,6 +36,14 @@ async function main(){
     const panel=async()=>{await page.locator('#crateEntry').tap();await page.waitForFunction(()=>document.querySelector('#crateGo')&&!document.querySelector('#crateGo').disabled);};
     async function menu(){await page.goto(root.href,{waitUntil:'commit'});await page.locator('#play').waitFor({timeout:180000});}
     async function go(){await page.locator('#crateGo').tap();await page.waitForFunction(()=>window.ride?.mode==='crate'&&ride.phase==='play'&&ride.metres>0,null,{timeout:45000});}
+    async function pause(){
+      await page.locator('#pause').tap();
+      await page.waitForFunction(()=>ride.phase==='pause');
+    }
+    const inventory=()=>page.evaluate(()=>{
+      const d=JSON.parse(localStorage.getItem('bsova_tg1103_unity_release_v2')).data;
+      return {helmets:d.helmets,boost:d.boost,mag:d.mag};
+    });
     async function pass(){
       const canvas=await page.locator('#slope').boundingBox();
       const x=canvas.x+canvas.width*.5,y=canvas.y+canvas.height*.52;
@@ -48,7 +56,10 @@ async function main(){
         if((await page.evaluate(()=>ride.phase))!=='play')break;
       }
       await page.mouse.up();
-      if(await page.locator('#pause').isVisible())await page.locator('#pause').tap();
+      if(await page.locator('#pause').isVisible()){
+        await pause();
+        assert.equal(await page.locator('#exitPaused').innerText(),'Завершить заезд');
+      }
     }
     await menu();await page.locator('[data-hero="owl"]').tap();await panel();
     assert.match(await page.locator('#panelBody').innerText(),/340\s*\/\s*10/);
@@ -65,16 +76,38 @@ async function main(){
     assert.match(await page.locator('.crate-lap').innerText(),/Круг 2/);
     await page.screenshot({path:path.join(evidence,'lap2.png')});
     const bounds=await page.locator('#crateGo').boundingBox();assert(bounds.y>=0&&bounds.y+bounds.height<=565);
-    await go();await page.waitForFunction(()=>ride.crateLap===2&&ride.scoreDistance>=12);
-    await page.locator('#pause').tap();await page.waitForFunction(()=>ride.phase==='pause');
+    await go();await page.waitForFunction(()=>ride.crateLap===2&&ride.scoreDistance>=2);
+    await pause();
     const lap2=await page.evaluate(()=>[ride.metres,ride.scoreDistance,document.getElementById('pausedDist').textContent]);
-    assert(lap2[0]>=36000&&lap2[1]<36000&&lap2[2].includes(' · '+lap2[1]+' м'),'Paused distance must match the selected lap');
-    await menu();await panel();
+    assert(lap2[0]>=36000&&lap2[1]<30&&lap2[2].includes(' · '+lap2[1]+' м'),'Paused distance must match the selected lap');
+    assert.equal(await page.locator('#exitPaused').innerText(),'В меню');
+    await page.locator('#exitPaused').tap();await page.locator('#play').waitFor();await panel();
     await page.getByRole('button',{name:'Предыдущий круг'}).tap();assert.match(await page.locator('.crate-lap').innerText(),/Круг 1/);
     for(let s=0;s<9;s++)for(let i=0;i<map.spots(1,s,false).length;i++)map.collect(state.marks,1,s*1000+i);
     state.fruit=3648;state.giftFruit=3988;
-    await menu();await panel();await page.getByRole('button',{name:'Предыдущий круг'}).tap();assert.equal(await page.locator('#crateGo').innerText(),'Тренировка');await go();
-    assert.equal(await page.evaluate(()=>ride.crateLap),1);
+    await menu();await panel();await page.locator('#closePanel').tap();
+    await page.locator('[data-panel="shop"]').tap();await page.locator('[data-product="supplies"]').tap();
+    for(const id of ['helmets','helmets','boost','mag'])await page.locator('[data-buy="'+id+'"]').tap();
+    await page.locator('#closePanel').tap();
+    const stocked={helmets:2,boost:1,mag:1};
+    assert.deepEqual(await inventory(),stocked);
+    await panel();await page.getByRole('button',{name:'Предыдущий круг'}).tap();
+    assert.equal(await page.locator('#crateGo').innerText(),'Тренировка');await go();
+    for(let visit=0;visit<2;visit++){
+      if(visit)await page.locator('#restartPaused').tap();
+      await page.waitForFunction(()=>ride.phase==='play'&&ride.crateLap===1&&ride.scoreDistance>0);
+      assert.equal(await page.evaluate(()=>ride.helmets),0,'training must not equip a purchased helmet');
+      assert.deepEqual(await inventory(),stocked);
+      await pause();
+    }
+    await page.locator('#exitPaused').tap();await page.locator('#play').waitFor();
+    await panel();await go();
+    assert.deepEqual(await page.evaluate(()=>[ride.crateLap,ride.helmets]),[2,1]);
+    assert.deepEqual(await inventory(),{...stocked,helmets:1});
+    await pause();await page.locator('#exitPaused').tap();await page.locator('#play').waitFor();
+    await page.locator('#play').tap();await page.waitForFunction(()=>ride.mode==='normal'&&ride.phase==='play');
+    assert.equal(await page.evaluate(()=>ride.helmets),1);
+    assert.deepEqual(await inventory(),{...stocked,helmets:0});
     assert.deepEqual(errors,[]);assert(calls.includes('crateStart')&&calls.includes('crateSync'));
     console.log(JSON.stringify({version:fs.readFileSync(path.resolve(__dirname,'../docs/version.txt'),'utf8').trim(),hits,replay,viewport:'384x832 / 320x565',training:true}));
   }finally{await browser.close();}

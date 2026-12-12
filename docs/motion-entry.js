@@ -28,7 +28,7 @@
     if(start==='freeridewide_1911')query.set('reviewOffset','165');
     if(start==='boulder_1911')query.set('reviewOffset','119');
   }
-  query.set('v', '2026-12-12b');
+  query.set('v', '2026-12-12c');
   target.search = query.toString();
   target.hash = context.toString();
   location.replace(target.href);

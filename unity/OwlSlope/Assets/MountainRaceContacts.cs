@@ -215,7 +215,7 @@ public partial class MountainRace {
                     int side=dx<0?-1:1;
                     bool cone=o.variant=="trainingCones";
                     if(TouchesBody(o,before,fromLane,cone?RaceWorld.ConeHalfWidth:.105f,cone?RaceWorld.ConeHalfWidth:.12f,cone?RaceWorld.ConeHeight:1.65f,side*o.width*.5f,false)){
-                        o.judged=true;consecutiveGates=Status.combo=0;
+                        o.judged=true;gateStreak=consecutiveGates=Status.combo=0;
                         if(cone){o.knockedConeSide=side;o.coneHitAt=Status.elapsed;}
                         break;
                     }
@@ -223,12 +223,14 @@ public partial class MountainRace {
                 if(!o.judged&&cross){
                     o.judged=true;
                     float crossLane=Mathf.Lerp(fromLane,lane,(o.distance-before)/Mathf.Max(.001f,d-before));
-                    if(fall>0||crashTimer>0)break;
+                    if(fall>0||crashTimer>0){gateStreak=0;break;}
                     if(Mathf.Abs(crossLane-o.lane)<o.width*.5f){
                         Status.gates++;Status.combo++;consecutiveGates++;Status.maxCombo=Mathf.Max(Status.maxCombo,Status.combo);
+                        gateStreak++;
+                        Status.maxGateStreak=Mathf.Max(Status.maxGateStreak,gateStreak);
                         bonusPoints+=25*Mult;Cue("gate");
                     }else {
-                        consecutiveGates=Status.combo=0;
+                        gateStreak=consecutiveGates=Status.combo=0;
                         if(CourseMode!="normal")Cue("miss");
                     }
                 }

@@ -223,6 +223,7 @@ public partial class MountainRace {
     }
     void Hit(string kind){
         if(Review||fall>0||crashTimer>0)return;
+        gateStreak=0;
         freeRideAwaitingTrick=false;crossedFruit.Clear();touchedFeather=null;
         if(BonusMode){
             // Banks and trees break the chain and cost speed. The prize ride lasts its full 75 seconds.

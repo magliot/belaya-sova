@@ -42,6 +42,14 @@ public partial class MountainRace {
                 Menu();ChooseHero(hero);StartRace(JsonUtility.ToJson(new Settings{mode="crate",crateLap=lap,crateMarks=saved}));
                 float origin=World.crate.origin;
                 Check(Status.metres==origin,"wrong selected lap");
+                if(lap==2){
+                    Checkpoint(origin+29.875f,0);PauseRide();
+                    Check(Status.scoreDistance==29,"second lap pause counted the course origin");
+                    EndRide();Check(IsMenu,"short second lap should return to menu");
+                    RestartRide();Checkpoint(origin+30,0);PauseRide();EndRide();
+                    Check(Status.phase=="over"&&Status.scoreDistance==30,"second lap 30 m exit threshold");
+                    RestartRide();
+                }
                 World.Refresh(origin+32080,0);
                 Check(World.TryFreeRideGap(origin+32080,out var gap),"missing Free Ride cut");
                 Checkpoint(gap.lipD-2,gap.lane);speed=World.FreeRidePace(gap.lipD)*CrateCourse.Pace(lap);
@@ -334,6 +342,31 @@ public partial class MountainRace {
         }
         return "diagonal ramp edges and bonus snowman sweeps at 60/90/120 Hz";
     }
+    string VerifyGateMission(){
+        Menu();StartRace("{\"mode\":\"normal\",\"seed\":1911}");
+        // Isolate successive crossings in the first clear metres, using real contact handling.
+        void Cross(float x){
+            var gate=World.Add("gate",3,0,4,0);
+            Checkpoint(3.1f,x);
+            CheckItems(2.9f,x);
+            Check(gate.judged,"gate crossing not judged");
+        }
+        Cross(0);Cross(0);
+        SelectChallenge(1);
+        Check(gateStreak==2&&consecutiveGates==0,"stage challenge reset the run streak");
+        airborne=true;airTime=airMax=1;flightTricks=2;
+        TickAir(1f/60,Status.metres,lane);
+        Cross(0);Cross(0);
+        Check(Status.maxCombo==6&&Status.maxGateStreak==4&&consecutiveGates==2,
+            "two tricks were credited as gates or the streak stopped at the stage boundary");
+        Cross(4);Check(gateStreak==0,"bypassed gate kept the streak");
+        Cross(0);Cross(2);Check(gateStreak==0,"clipped cone kept the streak");
+        Cross(0);Status.helmets=1;Hit("rock");
+        Check(gateStreak==0&&Status.maxGateStreak==4,"impact lost best streak or kept the current one");
+        RestartRide();
+        Check(Status.maxGateStreak==0&&gateStreak==0,"gate streak survived restart");
+        return "four clean gates plus two tricks, bypass, cone, impact, restart";
+    }
     string VerifyCourseMarkers(){
         foreach(string hero in new[]{"bear","owl"}){
             Menu();ChooseHero(hero);
@@ -604,6 +637,7 @@ public partial class MountainRace {
             VerifyWordRoute();report.Add(VerifyGroundPickups());
             report.Add(VerifyBodyContacts());
             report.Add(VerifySweptEdges());
+            report.Add(VerifyGateMission());
             report.Add(VerifyCourseMarkers());
             report.Add(VerifyFisSituations());
             report.Add(VerifySnowmen());

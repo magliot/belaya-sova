@@ -16,8 +16,9 @@
   const ranked=s=>s.mode==='normal'&&s.phase==='over'&&s.rankedResult===true;
   const season='2026-11-30-release',profileVersion=2,giftGoal=10000;
   const giftCredit=s=>s.mode==='crate'?count(s.crateFruit):0;
+  const rideDistance=s=>count(s.mode==='crate'?s.scoreDistance:s.metres);
   const missions=[
-    ['gates','Ворота','gates',[12,25,40,60]],['combo','Ворота подряд','maxCombo',[6,12,20,30]],
+    ['gates','Ворота','gates',[12,25,40,60]],['combo','Ворота подряд','maxGateStreak',[6,12,20,30]],
     ['coins','Мандарины','coins',[25,50,90,140]],['dist','Метры','metres',[400,900,1600,2500]],
     ['tricks','Трюки','tricks',[2,5,9,14]],['polite','Вежливые обгоны','polite',[2,5,8,12]],
     ['score','Очки','score',[1500,4000,8000,15000]],['stage','Этап','stage',[2,3,4,6]],
@@ -286,7 +287,7 @@
       },
       finish(id,state){
         if(!id||record.lastRun===id||record.recent?.includes(id)||state.mode==='review'||!['over','finish'].includes(state.phase))return false;
-        const d=record.data,stats={...state,stage:count(state.stage)+1};
+        const d=record.data,stats={...state,stage:count(state.stage)+1,metres:rideDistance(state)};
         completeMissions(d);
         d.missions=d.missions.filter(m=>{
           const spec=missions.find(t=>t[0]===m.id);
@@ -411,5 +412,5 @@
     const kit=upgradeItem||d.gear[d.hero];
     if(kind==='tune'&&d.ownedGear.includes(kit)&&d.tuning[kit]<2)return upgrades[d.tuning[kit]];
   }
-  root.MountainSaves={create,leaderboard,words,missions,upgrades,price,featherBalance,featherPrice,isBonus,season,giftGoal,giftCredit};
+  root.MountainSaves={create,leaderboard,words,missions,upgrades,price,featherBalance,featherPrice,isBonus,season,giftGoal,giftCredit,rideDistance};
 })(typeof window==='undefined'?globalThis:window);

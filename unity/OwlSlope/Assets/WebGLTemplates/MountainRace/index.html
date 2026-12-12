@@ -18,27 +18,135 @@
   <canvas id="slope" aria-label="Горнолыжная трасса" tabindex="0"></canvas>
   <div id="safe">
     <header id="mast" hidden>
-      <button class="record-pill" data-panel="top" aria-label="Рейтинг и личный рекорд"><span aria-hidden="true">🏆</span><strong id="best">0</strong><small id="menuRank"></small></button>
-      <span class="wallet-pill" aria-label="Мандарины в кошельке"><span aria-hidden="true">🍊</span><strong id="bank">0</strong></span>
-      <button class="settings-key" data-panel="settings" aria-label="Настройки">⚙</button>
+      <button class="record-pill" data-panel="top" aria-label="Рейтинг и личный рекорд">
+        <svg class="art-cup" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="goldCup" x2="0" y2="1"><stop offset="0.00" stop-color="#fff6a2"/><stop offset="0.33" stop-color="#ffcf21"/><stop offset="0.67" stop-color="#ff9406"/><stop offset="1.00" stop-color="#ffd64c"/></linearGradient></defs>
+          <path d="M17 14H5Q4 38 25 36m22-22h12q1 23-19 22" fill="none" stroke="#ad4909" stroke-width="8"/>
+          <path d="M17 13H5Q4 37 25 35m22-22h12q1 23-19 22" fill="none" stroke="#ffe46c" stroke-width="4.5"/>
+          <path fill="url(#goldCup)" stroke="#ae4d08" d="M28 34h8c-1 7 0 11 8 14l-1 6H21l-1-6q10-3 8-14Z"/>
+          <path fill="url(#goldCup)" stroke="#b65a0e" d="M13 8h38c0 24-9 33-19 33S13 32 13 8Z"/>
+          <path d="M19 11q0 17 9 23M13 8h38" stroke="#fff9af" stroke-width="5" fill="none"/>
+          <path d="m33 13 3 6 7 1-5 5 1 7-6-4-7 4 1-7-5-5 7-1Z" fill="#db7205" stroke="#fff79a"/>
+          <rect x="14" y="48" width="36" height="11" rx="3" fill="#81402a" stroke="#412338"/>
+          <path stroke="#ffcb4b" stroke-width="5" d="M24 53h16"/><path d="M14 48h36" stroke="#ffef80"/></svg>
+        <strong id="best">0</strong><small id="menuRank"></small>
+      </button>
+      <span class="wallet-pill" aria-label="Мандарины в кошельке">
+        <svg class="art-fruit" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><radialGradient id="mandarin" cx=".35" cy=".29" r=".72"><stop stop-color="#ffe773"/><stop offset=".58" stop-color="#ff9d0a"/><stop offset="1" stop-color="#fb5707"/></radialGradient><linearGradient id="fruitLeaf" x2="0" y2="1"><stop offset="0.00" stop-color="#c2ff59"/><stop offset="1.00" stop-color="#46b936"/></linearGradient></defs>
+          <path fill="url(#mandarin)" stroke="#c5500d" d="M32 17C15 10 2 25 5 40c2 14 14 21 29 21 17 0 28-12 26-27C59 20 47 12 32 17Z"/>
+          <path fill="none" d="M12 34q1-8 9-10" stroke="#fff2a1" stroke-width="5"/>
+          <path d="M31 19Q28 4 13 4c2 9 6 14 18 15Z" fill="#269049" stroke="#166334"/>
+          <path d="M31 19Q35 1 55 5 50 21 31 19Z" fill="url(#fruitLeaf)" stroke="#17622c"/>
+          <path d="m31 19 13-9" stroke="#33762b"/>
+          <path d="M23 36v2m17-2v2" stroke="#753612" stroke-width="4"/>
+          <path d="M28 41q4 5 8 0" fill="none" stroke="#87390c"/></svg>
+        <strong id="bank">0</strong>
+      </span>
+      <button class="settings-key" data-panel="settings" aria-label="Настройки"><svg class="art-settings" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="gearIce" x2="0" y2="1"><stop offset="0.00" stop-color="#ffffff"/><stop offset="0.50" stop-color="#e1fbff"/><stop offset="1.00" stop-color="#79c7ef"/></linearGradient></defs>
+          <path fill="url(#gearIce)" fill-rule="evenodd" stroke="#296392" stroke-width="3" d="m26 4 12 0 2 7 6 3 7-2 6 10-6 6v8l6 6-6 10-7-2-6 3-2 7H26l-2-7-6-3-7 2-6-10 6-6v-8l-6-6 6-10 7 2 6-3Zm6 17a11 11 0 1 0 .1 0Z"/>
+          <path d="M26 7h11m-25 9 6 1m27 0 6-1" stroke="white" stroke-width="3"/></svg></button>
       <output id="giftCrate" aria-label="Ящик мандаринов к сезонному подарку">…</output>
     </header>
     <section id="loading" class="sheet" aria-live="polite">
-      <h2>Готовим склон</h2><p id="loadText">Открываем игру…</p>
+      <svg class="resort-view" aria-hidden="true" viewBox="0 0 360 112" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="alpineSky" x2="0" y2="1"><stop stop-color="#2977d3"/><stop offset=".54" stop-color="#98e3ff"/><stop offset="1" stop-color="#ffe2ad"/></linearGradient>
+          <linearGradient id="alpineSnow" x2=".2" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#b9ddff"/></linearGradient>
+        </defs>
+        <rect width="360" height="112" fill="url(#alpineSky)"/>
+        <circle cx="230" cy="52" r="42" fill="#ffffcd" opacity=".22"/>
+        <circle cx="230" cy="52" r="28" fill="#fff6bb"/>
+        <path fill="#d2eaff" d="M0 56 48 41 83 63 130 40 170 62 192 53 212 64 270 42 310 61 360 35V112H0Z"/>
+        <path fill="#6688c2" d="m0 79 65-48 21 21 12-6 28 17 42-46 6 6 6-1 48 54 28-23 13 5 31-23 60 40v37H0Z"/>
+        <path fill="url(#alpineSnow)" d="m0 79 65-48-9 24-10 2-17 19-9 1-20 9zm65-48 21 21 12-6 28 17-11-2-9-5-7 9-9-5-7 4Zm25 73 78-87-3 28-10 12-7 20-8-3-18 17Zm78-87 6 6 6-1 48 54-22-9-27-32-3 8-7-8ZM195 94l61-41-6 14-9 3-4 9Zm65-30 40-29 60 40-51-23-8 9-6-10Z"/>
+        <path fill="#8dbced" d="M0 88Q91 62 188 85T360 65V112H0Z"/>
+        <path fill="#f3fdff" d="M0 81Q116 111 195 88T360 74V112H0Z"/>
+        <path fill="#397aba" d="M0 91q95-11 184 9t176-9v21H0ZM8 95l13-21H13l13-22 13 22h-8l13 21Zm284 0 8-15h-5l9-15 9 15h-5l8 15Z"/>
+        <path fill="#154980" d="M0 112V82l12 15h28l15-24h-8l13-21 13 21h-7l15 24q81 18 179 11l14-20h-6l11-18 11 18h-6l11 15 38-5-18-1 12-23h-9l16-25 16 25h-9l19 26v12Z"/>
+        <path fill="#fff" d="M66 14l2 5 5 2-5 2-2 5-2-5-5-2 5-2zm213 7 1 4 5 1-5 1-1 5-1-5-5-1 5-1Z"/>
+      </svg>
+      <h2>Белая Сова</h2><p id="loadText">Открываем игру…</p>
       <progress id="loadBar" max="1" value="0" aria-label="Загрузка игры"></progress>
       <button id="retryLoad" hidden>Повторить загрузку</button>
     </section>
     <section id="menu" class="sheet home" hidden aria-label="Главное меню">
       <div class="row picks" aria-label="Выбор героя">
-        <button data-hero="bear" aria-pressed="false"><img src="art/av_bear.jpg" alt=""><span>Мишаня<small>Лыжи · сносит сугробы</small></span></button>
-        <button data-hero="owl" aria-pressed="false"><img src="art/av_owl.jpg" alt=""><span>Сова<small>Сноуборд · долго парит</small></span></button>
+        <button data-hero="bear" aria-pressed="false"><img src="art/av_bear.jpg" alt=""><span>Мишаня<small>Обычные лыжи</small></span></button>
+        <button data-hero="owl" aria-pressed="false"><img src="art/av_owl.jpg" alt=""><span>Сова<small>Обычная доска</small></span></button>
       </div>
-      <div class="row start-row"><button id="play" class="primary" data-mode="normal">Поехали! <span aria-hidden="true">➜</span></button><button id="crateEntry" data-panel="crate">Гонка за ящиком</button></div>
+      <div class="row start-row">
+        <button id="play" class="primary" data-mode="normal">Поехали!<span aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M5 6q-2-4 2-4h5l11 14-11 14H7q-4 0-2-4l8-10Z"/><path opacity=".6" d="M18 3h5l9 13-9 13h-5l9-13Z"/></svg></span></button>
+        <button id="crateEntry" data-panel="crate"><i aria-hidden="true"></i><b>Гонка<br>за ящиком</b></button>
+      </div>
       <nav class="utilities" aria-label="Разделы игры">
-        <button data-panel="missions"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m8 12 2 2 5-5m-7 8h7"/></svg>Задания</button><button data-panel="collection"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="15" height="15" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12m-10-7 1.1 2.2 2.4.4-1.7 1.6.4 2.4-2.2-1.1-2.1 1.1.4-2.4-1.8-1.6 2.4-.4z"/></svg>Коллекция</button>
-        <button data-panel="shop"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19 15 4q1-1.5 2-.8t-.1 2.4L6 20q-2 2-3 .2m6 .8L20 6q1-1.4 2-.6M5 4l11 16m-3-1 4-3M3 6l3-2"/></svg>Магазин</button><button data-panel="bonuses"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h18v4H3zm2 4v8h14v-8M12 9v12"/><path d="M12 9C9 9 6 8 6 5.8 6 3.4 10 3 12 9Zm0 0c3 0 6-1 6-3.2C18 3.4 14 3 12 9Z"/></svg>Бонусы</button>
+        <svg class="snowbank" aria-hidden="true" viewBox="0 0 440 20" preserveAspectRatio="none">
+          <path fill="#7eccf5" d="M0 5 31 2l29 3 26-4 40 4L160 2l45 2 17-3 27 3 52-4 28 3 34-2 26 3 29-3 22 3v9l-33-2-17 4-24-2-5 5-6-5-42-2-27 4-28-3-26 1-3 6-4-7-36-2-26 3-29-2-20 1-4 6-4-7-33 2-32-3-22 4-19-2Z"/>
+          <path fill="#f3fdff" d="M0 3Q13-1 35 1T76 1Q88-1 124 2T177 1Q186 0 206 2T232 1Q245-1 263 2T300 1Q314-1 334 1T368 1Q399 4 412 1T440 2V9Q416 6 399 9T365 8l-4 5-4-5q-5-2-25 0t-45 0q-19-2-37 0l-20 1-2 5-3-6q-31-3-46 0t-42 0l-25 1-3 5-3-6q-20-2-29 1T37 8L0 10Z"/>
+        </svg>
+        <button data-panel="missions">
+          <svg class="art-tasks" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="clipBoard" x2="0" y2="1"><stop offset="0.00" stop-color="#ffdf64"/><stop offset="1.00" stop-color="#dc771f"/></linearGradient><linearGradient id="clipSheet" x2="0" y2="1"><stop offset="0.00" stop-color="#ffffff"/><stop offset="1.00" stop-color="#ffe6b4"/></linearGradient><linearGradient id="clipGreen" x2="0" y2="1"><stop offset="0.00" stop-color="#a2ef42"/><stop offset="1.00" stop-color="#1ab64b"/></linearGradient></defs>
+            <g transform="rotate(-9 30 32)" stroke="#542f21">
+              <rect x="10" y="9" width="43" height="50" rx="6" fill="#ae561b"/>
+              <rect x="10" y="7" width="43" height="49" rx="6" fill="url(#clipBoard)"/>
+              <rect x="15" y="12" width="33" height="39" rx="3" fill="url(#clipSheet)" stroke="#d88c33"/>
+              <path d="M22 10v6h18v-6l-4-1a5 5 0 0 0-10 0Z" fill="#80c7f5" stroke="#1b517a"/>
+              <path d="M25 11h11" stroke="white"/><path d="M20 24h18m-18 6h12m-12 6h8" stroke="#5d8bb3" stroke-width="3"/>
+            </g>
+            <circle cx="45" cy="44" r="15" fill="url(#clipGreen)" stroke="#14613c" stroke-width="2.6"/>
+            <path d="M34 38q6-10 16-6" fill="none" stroke="#dfff8c"/>
+            <path d="m37 44 5 5 11-12" fill="none" stroke="white" stroke-width="5"/></svg>
+          Задания
+        </button>
+        <button data-panel="collection">
+          <svg class="art-cards" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="violetCard" x2="0" y2="1"><stop offset="0.00" stop-color="#ec9dff"/><stop offset="0.50" stop-color="#a957ed"/><stop offset="1.00" stop-color="#7344d3"/></linearGradient><linearGradient id="cardStar" x2="0" y2="1"><stop offset="0.00" stop-color="#fff4a1"/><stop offset="0.50" stop-color="#ffc721"/><stop offset="1.00" stop-color="#f58211"/></linearGradient></defs>
+            <rect x="8" y="9" width="33" height="44" rx="5" transform="rotate(-14 24 31)" fill="#3ba7f4" stroke="#c3edff" stroke-width="3"/>
+            <g transform="rotate(10 38 33)">
+              <rect x="18" y="6" width="38" height="50" rx="5" fill="#8650ce" stroke="#381e65" stroke-width="6"/>
+              <rect x="18" y="5" width="38" height="49" rx="5" fill="url(#violetCard)" stroke="#edcdff" stroke-width="3"/>
+              <path d="m23 10 5 0-5 5zM51 49h-5l5-5Z" fill="white" stroke="none"/>
+              <path d="m37 14 5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2Z" fill="url(#cardStar)" stroke="#994002" stroke-width="2"/>
+              <path d="m37 16 4 9 10 2-14 3-13-3 9-2Z" fill="#fff595" stroke="none"/>
+              <path d="M37 30l-8 12 8-4 8 4Z" fill="#fa8a08" stroke="none"/>
+            </g></svg>
+          Коллекция
+        </button>
+        <button data-panel="shop">
+          <svg class="art-shop" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="shopWall" x2="0" y2="1"><stop offset="0.00" stop-color="#f49030"/><stop offset="0.50" stop-color="#ffe899"/><stop offset="1.00" stop-color="#ffb846"/></linearGradient><linearGradient id="shopAwning" x2="0" y2="1"><stop offset="0.00" stop-color="#ff8a62"/><stop offset="1.00" stop-color="#f53d49"/></linearGradient></defs>
+            <path d="M10 23h44v32H10Z" fill="url(#shopWall)" stroke="#7f401b"/>
+            <path d="M8 55h48" stroke="#ffdfa1" stroke-width="6"/>
+            <path d="M16 33h14v14H16zm20 0h13v20H36z" fill="#326591" stroke="#8a3c20"/>
+            <path d="M19 36h8l-8 8zm20 0h7l-7 7z" fill="#a2eeff" stroke="none"/>
+            <circle cx="39" cy="47" r="1.5" fill="#ffebae"/>
+            <path d="M12 12h40l8 13q0 11-11 5-6 5-11 0-6 5-12 0-5 5-11 0Q4 36 4 25Z" fill="#a82238" stroke="#702137"/>
+            <path d="M12 10h40l8 13q0 9-11 4-6 5-11 0-6 5-12 0-5 5-11 0Q4 32 4 23Z" fill="url(#shopAwning)" stroke="none"/>
+            <path d="m23 11 6 0-3 13q0 9-11 4l1-5zm12 0h7l6 12 1 4q-5 5-11 0Z" fill="#fff9dc" stroke="none"/>
+            <path d="M10 13q-2-8 11-7 9-5 17-1 16-2 17 6l-2 5q-7-5-13-3-7 3-14 0-10-1-16 0Z" fill="white" stroke="#a9e3ff"/></svg>
+          Магазин
+        </button>
+        <button data-panel="bonuses">
+          <svg class="art-bonus" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="parcel" x2="0" y2="1"><stop offset="0.00" stop-color="#ff8e86"/><stop offset="0.50" stop-color="#fc3144"/><stop offset="1.00" stop-color="#cc1245"/></linearGradient><linearGradient id="ribbon" x2="0" y2="1"><stop offset="0.00" stop-color="#f79511"/><stop offset="0.50" stop-color="#ffde45"/><stop offset="1.00" stop-color="#ffb60c"/></linearGradient></defs>
+            <g transform="rotate(8 32 32)">
+              <path d="M11 25h42v29q0 3-4 3H15q-4 0-4-3Z" fill="url(#parcel)" stroke="#7d1530"/>
+              <path d="M13 34h38" stroke="#ae2045" stroke-width="5"/>
+              <path d="M33 18C7 17 15-6 27 9l5 8C40-6 60 8 42 17Z" fill="none" stroke="#ee8507" stroke-width="8"/>
+              <path d="M33 16C7 15 15-8 27 7l5 8C40-8 60 6 42 15Z" fill="none" stroke="#ffde47" stroke-width="5"/>
+              <path d="M26 30h12v26H26Z" fill="url(#ribbon)" stroke="none"/>
+              <rect x="6" y="16" width="52" height="15" rx="3" fill="url(#parcel)" stroke="#8e1534"/>
+              <path d="M25 17h14v13H25Z" fill="#ffd532" stroke="none"/>
+              <path d="M10 19h44" stroke="#ffefe2" stroke-width="3"/><path d="M28 34v18" stroke="#ffff9c"/>
+            </g></svg>
+          Бонусы
+        </button>
+        <button data-panel="rules" class="rules-link">
+          <svg class="art-book" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="guide" x2="0" y2="1"><stop offset="0.00" stop-color="#ffffff"/><stop offset="0.50" stop-color="#fffbd7"/><stop offset="1.00" stop-color="#f9df97"/></linearGradient></defs>
+            <path d="M8 16h48v36l-18 2-6 4-6-4-18-2Z" fill="#0072bd" stroke="#112d62" stroke-width="4"/>
+            <path d="M6 13q14-5 26 3 12-8 26-3v37q-15-3-26 4-11-7-26-4Z" fill="url(#guide)" stroke="#1983ba"/>
+            <path d="M32 17v34" stroke="#75aadd" stroke-width="3"/>
+            <path d="m12 30 5-9 4 5 3-4 4 9-8-1Z" fill="#289fdb" stroke="none"/>
+            <path d="M13 36h13m-13 6h10m16-13h12M39 35h9" stroke="#447ba2" stroke-width="2.8"/>
+            <path d="M41 12q4-6 11-3v18l-5-4-6 5Z" fill="#fa5940" stroke="#bb371c"/></svg>
+          Правила FIS<b id="ruleCount">0/10</b>
+        </button>
       </nav>
-      <button class="rules-link" data-panel="rules">Правила FIS · <b id="ruleCount">0/10</b></button>
     </section>
     <div id="hud" hidden>
       <div id="course"><b id="metres"></b><div id="speedometer"><span class="speed-dial" aria-hidden="true"><i></i></span><b id="pace"></b></div><b id="multiplier" hidden></b></div>

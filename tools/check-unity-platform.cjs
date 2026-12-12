@@ -11,7 +11,27 @@ function telegram(id,values){
     setItem:(k,v,cb)=>{writes.push(k);values[k]=v;queueMicrotask(()=>cb(null,true));}
   }};
 }
+async function checkRaceMissions(){
+  const profile=create({channel:'test'});await profile.load();
+  profile.change(['missions'],d=>{d.missions=[
+    {id:'dist',n:400,reward:40},{id:'combo',n:6,reward:40},{id:'tricks',n:14,reward:40}
+  ];});
+  const race={mode:'crate',phase:'over',crateLap:2,metres:36012,scoreDistance:12,
+    gates:2,maxGateStreak:2,tricks:5,maxCombo:7,lettersTotal:1};
+  profile.unlock(race);
+  assert.equal(profile.data.coll[0].dist,36012,'letters retain their absolute course coordinates');
+  assert(profile.finish('lap2-short',race));
+  assert.equal(profile.data.mdone,0,'starting a second lap and doing tricks cannot complete distance or gate streaks');
+  assert(profile.finish('lap2-streak',{...race,metres:36399,scoreDistance:399,gates:6,maxGateStreak:6}));
+  assert.equal(profile.data.mdone,1);
+  assert(profile.data.missions.some(m=>m.id==='dist'));
+  assert(profile.finish('lap2-distance',{...race,metres:36400,scoreDistance:400,gates:0,tricks:0,maxGateStreak:0,maxCombo:0}));
+  assert.equal(profile.data.mdone,2);
+  assert.equal(MountainSaves.rideDistance({mode:'normal',metres:36012.5}),36012);
+  assert.equal(MountainSaves.rideDistance({mode:'sled',metres:52.4}),52);
+}
 async function main(){
+  await checkRaceMissions();
   const oldData={season:'2026-11-30',hero:'bear',coins:9200,best:47000,seasonScore:64000,seasonGift:8000,seasonCollected:8600,
     mag:3,boost:4,helmets:3,ownedGear:['fireboard','orangeHelmet'],headgear:{bear:'orangeHelmet'},gear:{owl:'fireboard'},
     tuning:{fireboard:2},payments:{fireboard:'feathers',orangeHelmet:'feathers'},coll:[{w:0,i:0}],fis:[1,9],fisContexts:[1001,9001],

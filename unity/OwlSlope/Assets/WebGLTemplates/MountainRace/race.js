@@ -92,7 +92,7 @@
     const mode=s.courseMode||(s.mode==='review'?$('reviewRide').value:s.mode);
     const metres=Math.floor(s.metres),bonus=mode==='tubing'||mode==='sled';
     const kmh=Math.max(0,Math.round(s.speed||0));
-    setText('metres',(s.crateLap?s.scoreDistance:metres)+' м');setText('pace',kmh+' км/ч');
+    setText('metres',MountainSaves.rideDistance(s)+' м');setText('pace',kmh+' км/ч');
     $('speedometer').style.setProperty('--needle',(Math.min(1,kmh/180)*156-78)+'deg');
     $('speedometer').classList.toggle('boosting',!!s.boost);
     setHidden('multiplier',!bonus||!(s.multiplier>1));if(bonus&&s.multiplier>1)setText('multiplier','×'+s.multiplier);
@@ -166,8 +166,9 @@
     }
     if(s.phase==='pause'){
       if(prev?.phase!=='pause')$('pauseSettings').replaceChildren(graphicsControl(),...volumeSliders());
-      setText('pausedDist',modes[s.mode]+' · '+(s.crateLap?s.scoreDistance:Math.floor(s.metres))+' м'+(testTools?' · трасса № '+s.seed:''));
-      setText('exitPaused',run?.practice?'К осмотру':s.metres>=30?'Завершить заезд':'В меню');$('pauseSense').value=profile.data.sens;setText('pauseSenseValue',profile.data.sens);
+      const distance=MountainSaves.rideDistance(s);
+      setText('pausedDist',modes[s.mode]+' · '+distance+' м'+(testTools?' · трасса № '+s.seed:''));
+      setText('exitPaused',run?.practice?'К осмотру':distance>=30?'Завершить заезд':'В меню');$('pauseSense').value=profile.data.sens;setText('pauseSenseValue',profile.data.sens);
     }
     if(s.phase==='play'&&s.message&&s.message!==prev?.message){
       clearTimeout(noticeTimer);
@@ -229,7 +230,7 @@
         ].map(([label,value])=>stat(label,'+'+(value||0))));
         const detail=s.mode==='sled'?'Снеговики '+(s.snowmen||0)+' · подарки '+(s.gifts||0)+' · бонус за сбор +'+Math.max(0,s.score-Math.floor(s.metres)):
           s.mode==='tubing'?'Ворота '+s.gates+' · подарки '+(s.gifts||0):
-          'Ворота '+s.gates+' · серия '+(s.maxCombo||0)+' · трюки '+s.tricks+' · кольца '+(s.rings||0);
+          'Ворота '+s.gates+' · серия '+(s.maxGateStreak||0)+' · трюки '+s.tricks+' · кольца '+(s.rings||0);
         const route=s.mode==='normal'?'Этап '+(s.stage+1)+' · '+stages[s.stage%stages.length]:modes[s.mode];
         const finds=(s.mode==='normal'&&s.gifts?' · подарки '+s.gifts:'')+(s.aidKits?' · аптечки '+s.aidKits:'');
         setText('resultStats',route+' · '+Math.floor(s.metres)+' м\n'+detail+'\n🍊 +'+s.coins+finds+(s.feathers?' · перья '+s.feathers:'')+' · рекорд '+profile.data.best);
@@ -274,7 +275,13 @@
     try{
       const seed=crateRun?1911:retry&&run?run.seed:seedOverride??(crypto.getRandomValues(new Uint32Array(1))[0]&0x7fffffff);
       const config={mode,seed,sensitivity:d.sens,helmets:d.helmets,boost:d.boost,mag:d.mag,collectedLetters:d.coll.length,...MountainEquipment.config(d)};
-      if(mode==='crate'){if(!crateRun)return;config.crateLap=crateRun.lap;config.crateMarks=crate.view().marks;}
+      if(mode==='crate'){
+        if(!crateRun)return;
+        config.crateLap=crateRun.lap;
+        config.crateMarks=crate.view().marks;
+        // Use the accepted start state, including fruit recovered from another device.
+        if(!CrateMap.remaining(config.crateMarks,config.crateLap).fruit)config.helmets=0;
+      }
       if(mode==='review'){
         $('reviewRate').value='0';$('reviewLane').value='0';$('reviewEffect').value='normal';
         $('reviewHero').value=d.hero;$('reviewRide').value='normal';setReviewBounds();
@@ -503,7 +510,8 @@
     if(left.carry)body.append(stat('Из них с прошлых кругов',numberFormat.format(left.carry)));
     body.append(feather,play);
     const hint=document.createElement('p');
-    hint.textContent=crateError||(!crate.remote?'Гонка на устройстве. За подарок играй из Telegram.':'Дойди до финиша Free Ride, чтобы открыть следующий круг.');
+    hint.textContent=crateError||(!left.fruit?'Мандарины собраны. Стартовая каска останется в запасе.':
+      !crate.remote?'Гонка на устройстве. За подарок играй из Telegram.':'Дойди до финиша Free Ride, чтобы открыть следующий круг.');
     body.append(hint);
     if(crateError)body.append(btn('Повторить подключение',()=>openCrate(false)));
   }
@@ -530,6 +538,8 @@
     const previous=panel;
     if(next==='shop'&&previous!=='shop')shopItem=MountainEquipment.primary(profile.data.hero);
     panel=next;$('panel').dataset.view=next;const body=$('panelBody');body.replaceChildren();if(snapshot)draw(snapshot,snapshot);backUI();
+    // All sections share one scroller. A newly opened section starts at its heading.
+    if(next&&next!==previous)$('panel').scrollTop=0;
     if(next==='shop'||previous==='shop')syncMenuRider();
     if(!next)return;
     setText('panelTitle',panels[next]);const d=profile.data;
@@ -664,7 +674,7 @@
     }else if(run?.practice)returnToInspection(true);else if(run){bankInterruptedRide();start(run.mode,true);}
   };
   $('exitResult').onclick=()=>{const choose=run?.mode==='crate';leave();if(choose)switchPanel('crate');};
-  $('exitPaused').onclick=()=>run?.practice?returnToInspection():snapshot.metres>=30?command('EndRide'):leave();
+  $('exitPaused').onclick=()=>run?.practice?returnToInspection():MountainSaves.rideDistance(snapshot)>=30?command('EndRide'):leave();
   $('share').onclick=showShare;$('closeShare').onclick=back;$('sendShare').onclick=share;
   $('copyShare').onclick=async()=>{try{await navigator.clipboard.writeText(shareText+' '+shareUrl);setText('shareHint','Результат скопирован.');}catch{setText('shareHint',shareText+' '+shareUrl);}};
   function setReviewBounds(){
