@@ -322,15 +322,23 @@
     if(canvas.width!==width)canvas.width=width;
     if(canvas.height!==height)canvas.height=height;
   }
-  let viewportFrame=0;
+  let viewportFrame=0,viewportHeight=0;
+  function syncViewportHeight(){
+    // Telegram can change its usable height before the next animation frame.
+    const height=Math.round(app?.viewportHeight||window.visualViewport?.height||window.innerHeight);
+    if(height>0&&height!==viewportHeight){
+      viewportHeight=height;
+      document.documentElement.style.setProperty('--mountain-height',height+'px');
+    }
+  }
   function restoreViewport(){
+    syncViewportHeight();
     // Rotation sends window, visualViewport and Telegram updates for the same frame.
     if(!viewportFrame)viewportFrame=requestAnimationFrame(applyViewport);
   }
   function applyViewport(){
     viewportFrame=0;
-    const height=app?.viewportHeight||window.visualViewport?.height||window.innerHeight;
-    if(height>0)document.documentElement.style.setProperty('--mountain-height',Math.round(height)+'px');
+    syncViewportHeight();
     sizeRenderTarget();
     fitHomeMenu();
   }
